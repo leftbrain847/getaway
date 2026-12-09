@@ -158,3 +158,12 @@ test('steering is held by the tyres: faster means a wider turn, never a spin', (
   assert.ok(fast <= CFG.car.latGrip / 50 + 0.05, 'held to the tyres\' pull at speed');
   assert.ok(slow > 1, 'still turns a city corner when slow');
 });
+
+test('a glancing wall hit scrapes along it and keeps most of the speed', () => {
+  const city = makeCity(), b = city.solid[0];
+  const c = makeCar({ x: b.minX - CFG.car.radius + 0.3, z: (b.minZ + b.maxZ) / 2, heading: 0 });
+  c.vz = 30; c.vx = 3; // running along the wall, drifting into it
+  collideWalls(c, city);
+  assert.ok(c.vz > 28, 'speed along the wall kept');
+  assert.ok(c.vx <= 0.5, 'no longer heading into the wall');
+});
