@@ -15,7 +15,9 @@ export const CFG = {
     latGrip: 24, // m/s² of cornering pull the tyres give: the yaw rate is held to latGrip / speed
     maxYaw: 2.2, // rad/s: the fastest any car turns, however slow
     handbrakeYaw: 1.6, // the handbrake lets the car rotate this much harder (the drift)
-    carBounce: 0.45,
+    carBounce: 0.12, // share of the closing speed that bounces two cars apart (low: they shove, not ping off)
+    hitSpin: 0.15, // yaw kick per unit of off-centre impulse
+    hitSpinMax: 1.5, // rad/s: the most a bump spins a car (a PIT has its own spin)
   },
   spikes: { length: 9, depth: 1.2, life: 25, popSpeed: 0.45, popGrip: 0.55, max: 3, cooldown: 4 },
   nitro: { full: 4, regen: 0.18 }, // seconds of boost, regen per second
@@ -182,7 +184,7 @@ export function collideCars(a, b, cfg = CFG) {
   const kick = (car, sign, m) => {
     const rx = best.px - car.x, rz = best.pz - car.z;
     const torque = (rz * nx - rx * nz) * sign * j / m;
-    car.yaw += clamp(torque * 0.35, -3, 3);
+    car.yaw += clamp(torque * cfg.car.hitSpin, -cfg.car.hitSpinMax, cfg.car.hitSpinMax);
   };
   kick(a, -1, ma); kick(b, 1, mb);
   let pit = null;
