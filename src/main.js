@@ -310,6 +310,7 @@ function roadSpot(i, j) { return { x: city.roads[i], z: city.roads[j] }; }
 
 function newGame(player) {
   paused = false; $('paused').hidden = true;
+  Object.assign(touch, { brake: false, nitro: false, drift: false, steer: 0 });
   if (state) for (const c of [state.racer, ...state.cops]) scene.remove(c.mesh.group);
   if (state) for (const s of state.spikes) scene.remove(s.mesh);
   const n = city.roads.length, mid = Math.floor(n / 2);
@@ -344,7 +345,7 @@ function bindStick(el) {
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); const r = el.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; el.classList.add('held'); move(e); });
   el.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
   const up = (e) => { if (e.pointerId !== id) return; id = null; touch.steer = 0; knob.style.transform = ''; el.classList.remove('held'); };
-  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 }
 function bindPad(el) {
   let id = null, arm = null;
@@ -358,9 +359,20 @@ function bindPad(el) {
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); el.classList.add('held'); at(e); });
   el.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
   const up = (e) => { if (e.pointerId !== id) return; id = null; set(null); el.classList.remove('held'); };
-  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 }
 bindStick($('stick')); bindPad($('pad'));
+// which side the stick is on: left by default, remembered on this device
+const SIDE_KEY = 'getaway.stick-side.v1';
+function setSide(side) {
+  document.body.classList.toggle('stick-right', side === 'right');
+  for (const b of document.querySelectorAll('.sideBtn')) b.textContent = side === 'right' ? 'STICK: RIGHT ⇄' : 'STICK: LEFT ⇄';
+  try { localStorage.setItem(SIDE_KEY, side); } catch { /* no storage: still works this visit */ }
+}
+let side = 'left';
+try { side = localStorage.getItem(SIDE_KEY) === 'right' ? 'right' : 'left'; } catch { /* default */ }
+setSide(side);
+for (const b of document.querySelectorAll('.sideBtn')) b.onclick = () => { side = side === 'left' ? 'right' : 'left'; setSide(side); };
 // full screen, landscape locked where the browser allows (Android Chrome; iPhone Safari: Add to Home Screen instead)
 function canFull() { return !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); }
 async function goFull() {
@@ -371,7 +383,7 @@ async function goFull() {
   } catch { /* refused: play on in the page */ }
 }
 function toggleFull() {
-  if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  if (document.fullscreenElement || document.webkitFullscreenElement) Promise.resolve((document.exitFullscreen || document.webkitExitFullscreen).call(document)).catch(() => {});
   else goFull();
 }
 for (const b of document.querySelectorAll('.fs')) { if (!canFull()) b.hidden = true; b.onclick = toggleFull; }

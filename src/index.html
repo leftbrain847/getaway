@@ -39,9 +39,6 @@ button:active{transform:scale(.96)}
 #end h2{font-size:clamp(48px,11vw,100px);font-weight:900;font-style:italic}
 #end h2.win{color:#40e0ff;text-shadow:0 0 30px rgba(60,200,255,.6)}
 #end h2.lose{color:#ff3050;text-shadow:0 0 30px rgba(255,40,70,.6)}
-@media (pointer:coarse){#hud #touch{display:block}#speedo{right:auto;left:50%;transform:translateX(-50%);text-align:center;bottom:max(10px,env(safe-area-inset-bottom))}#hud #pauseBtn{display:block;left:calc(50% - 40px)}#speed{font-size:40px}
-#topl{gap:3px;font-size:10px;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left))}#clock{font-size:20px}.bar{width:min(34vw,140px);height:6px}.keys.pc{display:none}.keys.touch{display:block}}
-@media (pointer:coarse) and (orientation:portrait){#rotate{display:flex}}
 #touch{position:absolute;inset:0;display:none;pointer-events:none}
 .glass{position:absolute;border-radius:50%;pointer-events:auto;touch-action:none;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.16),rgba(255,255,255,.04) 60%);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 20px rgba(0,0,0,.35);opacity:.55;transition:opacity .15s}
 .glass.held{opacity:1}
@@ -60,6 +57,15 @@ button:active{transform:scale(.96)}
 #pauseBtn{display:none;position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);pointer-events:auto;padding:6px 14px;font-size:12px;border-radius:999px}
 .keys.touch{display:none}
 #rotate{display:none;position:fixed;inset:auto 0 18px 0;justify-content:center;font-weight:800;letter-spacing:.1em;font-size:12px;opacity:.75;pointer-events:none}
+@media (pointer:coarse){#hud #touch{display:block}#speedo{right:auto;left:50%;transform:translateX(-50%);text-align:center;bottom:max(10px,env(safe-area-inset-bottom))}#hud #pauseBtn{display:block;left:calc(50% - 40px)}#speed{font-size:40px}
+#topl{gap:3px;font-size:10px;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left))}#clock{font-size:20px}.bar{width:min(34vw,140px);height:6px}.keys.pc{display:none}.keys.touch{display:block}}
+@media (pointer:coarse) and (orientation:portrait){#rotate{display:flex;bottom:180px}#speedo{bottom:220px}#hud #pauseBtn{left:auto;right:12px;transform:none;top:calc(min(30vw,30vh,190px) + 22px)}#hud #fsBtn{left:auto;right:12px;top:calc(min(30vw,30vh,190px) + 62px)}}
+#pauseBtn:active{transform:translateX(-50%) scale(.96)}
+/* default (J, 2026-12-09): stick on the left, d-pad on the right; body.stick-right flips them back */
+body:not(.stick-right) #stick{right:auto;left:max(30px,env(safe-area-inset-left))}
+body:not(.stick-right) #pad{left:auto;right:max(30px,env(safe-area-inset-right))}
+.sideBtn{display:none;padding:10px 18px;font-size:13px}
+@media (pointer:coarse){.sideBtn{display:inline-block}}
 </style>
 </head>
 <body>
@@ -68,8 +74,8 @@ button:active{transform:scale(.96)}
   <h1>GETAWAY</h1>
   <p class="sub">Rain-soaked city. One fast car. Every cop in the district. Run from them, or be them.</p>
   <div class="row"><button id="playRacer" class="racer">RUN — RACER</button><button id="playCop" class="cop">CHASE — COP</button></div>
-  <button id="menuFs" class="fs">⛶ FULL SCREEN</button>
-  <p class="keys touch">Gas is automatic. Right stick steers. D-pad: ▲ NOS · ▼ BRAKE · ◀ DRIFT · ▶ SPIKE (cop)<br>Racer: break line of sight for 8 s to escape. Cop: pin him till the meter fills. Ram his rear quarter to PIT him.</p>
+  <div class="row"><button id="menuFs" class="fs">⛶ FULL SCREEN</button><button class="sideBtn"></button></div>
+  <p class="keys touch">Gas is automatic. The stick steers. D-pad: ▲ NOS · ▼ BRAKE · ◀ DRIFT · ▶ SPIKE (cop)<br>Racer: break line of sight for 8 s to escape. Cop: pin him till the meter fills. Ram his rear quarter to PIT him.</p>
   <p class="keys pc">W/↑ gas · S/↓ brake · A D steer · SPACE drift · SHIFT nitro · E spike strip (cop) · ESC pause<br>Racer: break line of sight for 8 s to escape. Cop: pin him till the meter fills. Ram his rear quarter to PIT him.</p>
 </div>
 <div id="hud" hidden>
@@ -91,7 +97,7 @@ button:active{transform:scale(.96)}
   </div>
 </div>
 <div id="rotate">TURN YOUR PHONE SIDEWAYS FOR THE BEST VIEW</div>
-<div id="paused" class="panel" hidden><h2>PAUSED</h2><button id="resume">RESUME</button></div>
+<div id="paused" class="panel" hidden><h2>PAUSED</h2><button id="resume">RESUME</button><button class="sideBtn"></button></div>
 <div id="end" class="panel" hidden><h2 id="endTitle"></h2><p id="endText" class="sub"></p><div class="row"><button id="again" class="racer">AGAIN</button><button id="swap" class="cop">SWITCH SIDES</button><button id="menuBtn">MENU</button></div></div>
 <script type="module">/*APP*/</script>
 </body>
