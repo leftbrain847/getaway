@@ -9,6 +9,7 @@ import {
   CFG, makeCity, makeCar, stepCar, collideWalls, collideCars, dropSpikes, onSpikes, judge, chaseTarget, fleeNode, steerTo,
   speedOf, forwardOf, aheadOf, rng, sight,
 } from './sim.js';
+import { TOUCH, stickSteer, knobAt, padArm } from './controls.js';
 
 const LOOK = {
   exposure: 1.05,
@@ -21,6 +22,9 @@ const LOOK = {
   rain: 2400,
   pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
 };
+// phones: fewer pixels, smaller shadows, less rain (the priority platform)
+const PHONE = matchMedia('(pointer: coarse)').matches;
+if (PHONE) Object.assign(LOOK, { pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5), rain: 1100, shadowMap: 1024 });
 const STEP = 1 / 120;
 
 // ---------- renderer ----------
@@ -72,7 +76,7 @@ scene.environment = nightEnv();
 scene.add(new THREE.HemisphereLight(0x3a4a80, 0x0a0a12, 0.55));
 const moon = new THREE.DirectionalLight(0x9fb4ff, 0.9);
 moon.castShadow = true;
-moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.mapSize.set(LOOK.shadowMap || 2048, LOOK.shadowMap || 2048);
 Object.assign(moon.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
 moon.shadow.bias = -0.0005;
 scene.add(moon, moon.target);
@@ -306,6 +310,7 @@ function roadSpot(i, j) { return { x: city.roads[i], z: city.roads[j] }; }
 
 function newGame(player) {
   paused = false; $('paused').hidden = true;
+  Object.assign(touch, { brake: false, nitro: false, drift: false, steer: 0 });
   if (state) for (const c of [state.racer, ...state.cops]) scene.remove(c.mesh.group);
   if (state) for (const s of state.spikes) scene.remove(s.mesh);
   const n = city.roads.length, mid = Math.floor(n / 2);
@@ -320,6 +325,7 @@ function newGame(player) {
   }
   state = { player, racer, cops, spikes: [], bust: 0, escape: 0, lost: 0, time: 0, over: null, heat: 1, next: null, r: rng(Date.now() & 0xffff), msgT: 0 };
   state.me = player === 'racer' ? racer : cops[0];
+  $('spikeArm').hidden = player !== 'cop';
   $('menu').hidden = true; $('end').hidden = true; $('hud').hidden = false;
   flash(player === 'racer' ? 'LOSE THE COPS' : 'BUST THE RACER', 2.5);
   camPos.set(state.me.x, 6, state.me.z - 12);
@@ -331,13 +337,56 @@ function flash(text, secs = 1.4) { const m = $('msg'); m.textContent = text; m.c
 const keys = new Set();
 window.addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'KeyE' || e.code === 'KeyQ') act(); if (e.code === 'Escape' && state && !state.over) pause(); });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
-const touch = { left: false, right: false, gas: false, brake: false, nitro: false, drift: false };
-for (const b of document.querySelectorAll('[data-t]')) {
-  const k = b.dataset.t;
-  const on = (e) => { e.preventDefault(); if (k === 'act') act(); else touch[k] = true; b.classList.add('on'); };
-  const off = (e) => { e.preventDefault(); touch[k] = false; b.classList.remove('on'); };
-  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
+const touch = { left: false, right: false, gas: false, brake: false, nitro: false, drift: false, steer: 0 };
+// the football game's controls: a glass stick steers (bottom right), the d-pad does the rest (bottom left)
+function bindStick(el) {
+  const knob = $('knob'); let id = null, cx = 0, cy = 0;
+  const move = (e) => { const k = knobAt(e.clientX - cx, e.clientY - cy); knob.style.transform = `translate(${k.x}px,${k.y}px)`; touch.steer = stickSteer(e.clientX - cx, e.clientY - cy); };
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); const r = el.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; el.classList.add('held'); move(e); });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+  const up = (e) => { if (e.pointerId !== id) return; id = null; touch.steer = 0; knob.style.transform = ''; el.classList.remove('held'); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 }
+function bindPad(el) {
+  let id = null, arm = null;
+  const set = (next) => {
+    if (next === arm) return;
+    if (arm) { const k = TOUCH.arms[arm]; if (k !== 'act') touch[k] = false; el.querySelector(`[data-arm="${arm}"]`).classList.remove('lit'); }
+    arm = next;
+    if (arm) { const k = TOUCH.arms[arm]; if (k === 'act') act(); else touch[k] = true; el.querySelector(`[data-arm="${arm}"]`).classList.add('lit'); if (navigator.vibrate) navigator.vibrate(8); }
+  };
+  const at = (e) => { const r = el.getBoundingClientRect(); set(padArm(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2)); };
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); el.classList.add('held'); at(e); });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
+  const up = (e) => { if (e.pointerId !== id) return; id = null; set(null); el.classList.remove('held'); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+}
+bindStick($('stick')); bindPad($('pad'));
+// which side the stick is on: left by default, remembered on this device
+const SIDE_KEY = 'getaway.stick-side.v1';
+function setSide(side) {
+  document.body.classList.toggle('stick-right', side === 'right');
+  for (const b of document.querySelectorAll('.sideBtn')) b.textContent = side === 'right' ? 'STICK: RIGHT ⇄' : 'STICK: LEFT ⇄';
+  try { localStorage.setItem(SIDE_KEY, side); } catch { /* no storage: still works this visit */ }
+}
+let side = 'left';
+try { side = localStorage.getItem(SIDE_KEY) === 'right' ? 'right' : 'left'; } catch { /* default */ }
+setSide(side);
+for (const b of document.querySelectorAll('.sideBtn')) b.onclick = () => { side = side === 'left' ? 'right' : 'left'; setSide(side); };
+// full screen, landscape locked where the browser allows (Android Chrome; iPhone Safari: Add to Home Screen instead)
+function canFull() { return !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); }
+async function goFull() {
+  const el = document.documentElement;
+  try {
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) await (el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen());
+    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => {});
+  } catch { /* refused: play on in the page */ }
+}
+function toggleFull() {
+  if (document.fullscreenElement || document.webkitFullscreenElement) Promise.resolve((document.exitFullscreen || document.webkitExitFullscreen).call(document)).catch(() => {});
+  else goFull();
+}
+for (const b of document.querySelectorAll('.fs')) { if (!canFull()) b.hidden = true; b.onclick = toggleFull; }
 function act() {
   if (!state || state.over || state.player !== 'cop') return;
   const s = dropSpikes(state.me);
@@ -345,7 +394,7 @@ function act() {
 }
 function playerInput(c) {
   const k = (...codes) => codes.some((x) => keys.has(x));
-  const steer = (k('KeyD', 'ArrowRight') || touch.right ? 1 : 0) - (k('KeyA', 'ArrowLeft') || touch.left ? 1 : 0);
+  const steer = Math.max(-1, Math.min(1, (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0) + touch.steer));
   const auto = COARSE && !touch.brake; // phones: gas held unless braking
   c.input = {
     throttle: k('KeyW', 'ArrowUp') || touch.gas || auto ? 1 : 0,
@@ -354,7 +403,7 @@ function playerInput(c) {
   };
 }
 let paused = false;
-const COARSE = matchMedia('(pointer: coarse)').matches;
+const COARSE = PHONE;
 function pause() { paused = !paused; $('paused').hidden = !paused; }
 
 // ---------- AI ----------
@@ -516,9 +565,10 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-$('playRacer').onclick = () => newGame('racer');
-$('playCop').onclick = () => newGame('cop');
+$('playRacer').onclick = () => { if (PHONE) goFull(); newGame('racer'); };
+$('playCop').onclick = () => { if (PHONE) goFull(); newGame('cop'); };
 $('again').onclick = () => newGame(state.player);
 $('swap').onclick = () => newGame(state.player === 'racer' ? 'cop' : 'racer');
 $('resume').onclick = pause;
+$('pauseBtn').onclick = () => { if (state && !state.over) pause(); };
 $('menuBtn').onclick = () => { $('end').hidden = true; $('hud').hidden = true; $('menu').hidden = false; if (state) { for (const c of [state.racer, ...state.cops]) scene.remove(c.mesh.group); for (const s of state.spikes) scene.remove(s.mesh); } state = null; };
