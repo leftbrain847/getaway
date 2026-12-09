@@ -5,6 +5,7 @@ export const CFG = {
   city: { blocks: 8, block: 64, road: 18, seed: 7 },
   car: {
     racer: { accel: 19, maxSpeed: 62, reverse: 12, brake: 34, grip: 9, driftGrip: 2.2, steer: 0.62, wheelbase: 2.7, mass: 1300, nitro: 1.45 },
+    civ: { accel: 7, maxSpeed: 15, reverse: 6, brake: 20, grip: 9, driftGrip: 3, steer: 0.55, wheelbase: 2.7, mass: 1500, nitro: 1 },
     cop: { accel: 17, maxSpeed: 56, reverse: 12, brake: 34, grip: 9, driftGrip: 2.4, steer: 0.6, wheelbase: 2.8, mass: 1600, nitro: 1.3 },
     drag: 0.35, // 1/s rolling and air loss when coasting
     radius: 1.15, // m: each of the two collision circles
@@ -18,6 +19,7 @@ export const CFG = {
   bust: { radius: 9, speed: 4, fill: 0.55, drain: 0.35 }, // meter 0..1 per second
   escape: { distance: 140, seconds: 8 }, // racer: no cop this close and no sight for this long
   copWin: { seconds: 180, lostDistance: 260, lostSeconds: 10 },
+  traffic: { count: 16, lane: 4.2, reach: 7, look: 14, cruise: 0.7 }, // civilian cars: keep right, lane m off centre
 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -44,7 +46,7 @@ export function makeCity(cfg = CFG) {
       const z0 = -half + road + bz * pitch;
       // a block is a park now and then (open space to cut through)
       if (r() < 0.08) { buildings.push({ park: true, minX: x0, maxX: x0 + block, minZ: z0, maxZ: z0 + block, h: 0 }); continue; }
-      const split = r() < 0.5 ? 1 : 2;
+      const split = 1; r();
       const w = block / split;
       for (let i = 0; i < split; i++) for (let j = 0; j < split; j++) {
         const pad = 1.5;
@@ -319,4 +321,49 @@ export function judge(state, dt, city, cfg = CFG) {
   if (state.lost >= lostFor) return 'escaped';
   if (state.player === 'cop' && state.time >= cfg.copWin.seconds) return 'escaped';
   return null;
+}
+
+/** Civilian traffic: a car on the grid heads node to node, keeping right, turning at random, slowing for cars ahead. */
+export function makeTraffic(city, r, cfg = CFG) {
+  const R = city.roads, n = R.length, out = [];
+  for (let k = 0; k < cfg.traffic.count; k++) {
+    const i = Math.floor(r() * n), j = Math.floor(r() * n), alongX = r() < 0.5;
+    const dir = r() < 0.5 ? 1 : -1;
+    const c = makeCar({ x: R[i], z: R[j], heading: alongX ? (dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (dir > 0 ? 0 : Math.PI), role: 'civ', ai: true });
+    const f = forwardOf(c.heading), rt = rightOf(c.heading);
+    c.x += f.x * 20 - rt.x * cfg.traffic.lane; c.z += f.z * 20 - rt.z * cfg.traffic.lane; // the screen's right is the sim's -right (camera looks down +z)
+    c.node = { i: Math.max(0, Math.min(n - 1, i + (alongX ? dir : 0))), j: Math.max(0, Math.min(n - 1, j + (alongX ? 0 : dir))) };
+    if (c.node.i === i && c.node.j === j) c.node = { i: alongX ? i - dir : i, j: alongX ? j : j - dir };
+    c.from = { i, j };
+    out.push(c);
+  }
+  return out;
+}
+
+export function trafficStep(city, c, others, dt, r, cfg = CFG) {
+  const R = city.roads, n = R.length;
+  const goal = () => {
+    const dx = Math.sign(c.node.i - c.from.i), dz = Math.sign(c.node.j - c.from.j);
+    // keep right: offset to the right of the travel direction
+    return { x: R[c.node.i] - dz * cfg.traffic.lane, z: R[c.node.j] + dx * cfg.traffic.lane };
+  };
+  let g = goal();
+  if (Math.hypot(g.x - c.x, g.z - c.z) < cfg.traffic.reach) {
+    const di = c.node.i - c.from.i, dj = c.node.j - c.from.j;
+    const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => !(a === -Math.sign(di) && b === -Math.sign(dj)) &&
+      c.node.i + a >= 0 && c.node.i + a < n && c.node.j + b >= 0 && c.node.j + b < n);
+    const [a, b] = opts[Math.floor(r() * opts.length)] || [-Math.sign(di), -Math.sign(dj)];
+    c.from = c.node; c.node = { i: c.node.i + a, j: c.node.j + b };
+    g = goal();
+  }
+  // slow for anything ahead in the lane
+  let block = false;
+  for (const o of others) {
+    if (o === c) continue;
+    const ahead = aheadOf(c, o.x, o.z);
+    if (ahead > 0 && ahead < cfg.traffic.look && Math.abs(sideOf(c, o.x, o.z)) < 2.2) { block = true; break; }
+  }
+  steerTo(c, g.x, g.z, dt, { throttle: block ? 0 : cfg.traffic.cruise });
+  c.input.nitro = false; c.input.handbrake = false;
+  if (block) c.input.brake = 0.6;
 }

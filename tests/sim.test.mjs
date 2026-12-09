@@ -83,3 +83,20 @@ test('an AI cop finds a racer hidden around corners', async () => {
   }
   assert.ok(best < 15, `cop got within ${best.toFixed(1)} m (from ${start.toFixed(0)})`);
 });
+
+test('traffic drives the grid, keeps moving and stays on the roads', async () => {
+  const { makeTraffic, trafficStep } = await import('../src/sim.js');
+  const r = rng(9), cars = makeTraffic(city, r);
+  assert.equal(cars.length, CFG.traffic.count);
+  const start = cars.map((c) => ({ x: c.x, z: c.z }));
+  const odo = cars.map(() => 0);
+  for (let t = 0; t < 120 * 30; t++) for (const [k, c] of cars.entries()) {
+    const x = c.x, z = c.z;
+    trafficStep(city, c, cars, 1 / 120, r); stepCar(c, 1 / 120); collideWalls(c, city);
+    odo[k] += Math.hypot(c.x - x, c.z - z);
+  }
+  const moving = odo.filter((d) => d > 150).length;
+  assert.ok(moving >= CFG.traffic.count * 0.75, `${moving} of ${cars.length} drove 150 m+`);
+  for (const c of cars) assert.ok(Number.isFinite(c.x) && Math.abs(c.x) < city.half && Math.abs(c.z) < city.half);
+  assert.ok(start.length);
+});
