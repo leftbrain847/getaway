@@ -9,7 +9,7 @@ import {
   speedOf, forwardOf, aheadOf, rng, sight,
 } from './sim.js';
 import { TOUCH, stickSteer, knobAt, padArm } from './controls.js';
-import { makeTraffic, trafficStep } from './sim.js';
+import { makeTraffic, trafficStep, makeRoadblock, stepHeli } from './sim.js';
 import { buildFrontage, FRONTAGE } from './frontage.js';
 
 const LOOK = {
@@ -135,7 +135,8 @@ function buildCity() {
   dashes.forEach(([x, z, a], i) => dm.setMatrixAt(i, m4.compose(new THREE.Vector3(x, 0.02, z), q.setFromAxisAngle(up, a), one)));
   group.add(dm);
   // sidewalks + buildings
-  const walk = new THREE.MeshStandardMaterial({ color: 0x2a2c33, roughness: 0.7, metalness: 0.1 });
+  const walk = new THREE.MeshStandardMaterial({ color: 0x4a4c52, roughness: 0.55, metalness: 0.15, envMapIntensity: 0.8 });
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0x8a8c90, roughness: 0.45, metalness: 0.1 });
   const mats = [0, 1, 2, 3].map((i) => {
     const t = windowTexture(20 + i);
     return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 1.3, roughness: 0.35, metalness: 0.55, envMapIntensity: 0.9 });
@@ -145,8 +146,11 @@ function buildCity() {
   const r = rng(42);
   for (const b of city.buildings) {
     const w = b.maxX - b.minX, d = b.maxZ - b.minZ, cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(w + 3, 0.25, d + 3), b.park ? park : walk);
-    curb.position.set(cx, 0.12, cz); curb.receiveShadow = true; group.add(curb);
+    // raised sidewalk with a stone curb around it (the curb's face is what the headlights catch)
+    const side = new THREE.Mesh(new THREE.BoxGeometry(w + 2.6, 0.22, d + 2.6), b.park ? park : walk);
+    side.position.set(cx, 0.11, cz); side.receiveShadow = true; group.add(side);
+    const curbGeo = new THREE.BoxGeometry(w + 3, 0.2, d + 3);
+    const curb = new THREE.Mesh(curbGeo, curbMat); curb.position.set(cx, 0.1, cz); curb.receiveShadow = true; group.add(curb);
     if (b.park) {
       for (let i = 0; i < 6; i++) {
         const tree = new THREE.Mesh(new THREE.ConeGeometry(2 + r() * 1.5, 7 + r() * 4, 7), new THREE.MeshStandardMaterial({ color: 0x0e2a16, roughness: 0.9 }));
@@ -239,7 +243,7 @@ function carMesh(role, paint) {
   const glass = new THREE.Mesh(geos.glass, glassMat); glass.castShadow = true; g.add(glass);
   const nose = shape.body[2][0], tailZ = shape.body[0][0];
   // grille / diffuser
-  const grille = new THREE.Mesh(new THREE.BoxGeometry(shape.width * 0.6, 0.14, 0.06), darkMat); grille.position.set(0, 0.46, nose + 0.02); g.add(grille);
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(shape.width * 0.6, 0.14, 0.06), darkMat); grille.position.set(0, 0.46, nose + 0.13); g.add(grille);
   if (role === 'cop') {
     // two-tone: white doors over the black car
     const doors = new THREE.Mesh(new THREE.BoxGeometry(shape.width + 0.04, 0.34, 2.1), new THREE.MeshPhysicalMaterial({ color: 0xf2f2f2, metalness: 0.3, roughness: 0.3, clearcoat: 1 }));
@@ -251,17 +255,37 @@ function carMesh(role, paint) {
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.01, 1.1), new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 0.3 }));
     stripe.position.set(0, 0.965, 1.55); stripe.rotation.x = 0.12; g.add(stripe);
   }
-  const wheels = [];
   const wz = Math.min(1.45, nose - 0.75);
+  const wheels = [];
   for (const [x, z] of [[-0.86, wz], [0.86, wz], [-0.86, -wz], [0.86, -wz]]) {
     const w = new THREE.Group(); w.position.set(x, 0.36, z);
     w.add(new THREE.Mesh(wheelGeo, wheelMat));
     const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.29, 12).rotateZ(Math.PI / 2), rimMat); w.add(rim);
     g.add(w); wheels.push(w);
   }
-  for (const x of [-0.62, 0.62]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.11, 0.05), headMat); h.position.set(x, 0.7, nose - 0.08); h.rotation.x = -0.5; g.add(h); }
+  for (const x of [-0.62, 0.62]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.11, 0.05), headMat); h.position.set(x, 0.7, nose + 0.06); h.rotation.x = -0.5; g.add(h); }
+  // the rear: what you look at all chase long. Light clusters at the corners joined by a thin bar, reverse lamps,
+  // a lit plate, a dark diffuser with exhausts, and a bumper line
   const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1020).multiplyScalar(2) });
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(shape.width * 0.85, 0.09, 0.05), tailMat); tail.position.set(0, 0.8, tailZ + 0.02); g.add(tail);
+  const tz = tailZ - 0.14, hw = shape.width / 2; // the bevel puts the surface 0.12 m past the profile
+  const tailY = shape.body[shape.body.length - 1][1] - 0.14;
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(shape.width * 0.62, 0.035, 0.04), tailMat); bar.position.set(0, tailY + 0.02, tz); g.add(bar);
+  for (const sx of [-1, 1]) {
+    const cl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.06), tailMat); cl.position.set(sx * (hw - 0.3), tailY, tz); g.add(cl);
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.16, 0.03), new THREE.MeshPhysicalMaterial({ color: 0x300406, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.55 }));
+    lens.position.set(sx * (hw - 0.3), tailY, tz - 0.035); g.add(lens);
+    const rev = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.04), new THREE.MeshBasicMaterial({ color: 0x9aa0a8 })); rev.position.set(sx * (hw - 0.62), tailY - 0.03, tz); g.add(rev);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.1), bodyMat); mirror.position.set(sx * (hw + 0.08), 1.02, shape.glass[1][0] - 0.2); g.add(mirror);
+  }
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.13, 0.03), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xdfe4ea).multiplyScalar(1.3) }));
+  plate.position.set(0, tailY - 0.2, tz - 0.01); g.add(plate);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(shape.width * 0.96, 0.05, 0.06), darkMat); bumper.position.set(0, tailY - 0.31, tz); g.add(bumper);
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(shape.width * 0.8, 0.12, 0.3), darkMat); diffuser.position.set(0, 0.36, tailZ + 0.12); g.add(diffuser);
+  if (role !== 'civ') for (const sx of [-1, 1]) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.14, 12).rotateX(Math.PI / 2), rimMat); pipe.position.set(sx * (role === 'racer' ? 0.32 : 0.55), 0.36, tz - 0.02); g.add(pipe);
+  }
+  // dark wheel wells so the tyres read from behind
+  for (const z of [wz, -wz]) { const well = new THREE.Mesh(new THREE.BoxGeometry(shape.width - 0.05, 0.3, 0.9), darkMat); well.position.set(0, 0.46, z); g.add(well); }
   const parts = { group: g, wheels, tailMat, spin: 0 };
   if (role === 'cop') {
     const red = new THREE.MeshBasicMaterial({ color: 0xff0000 }), blue = new THREE.MeshBasicMaterial({ color: 0x0040ff });
@@ -336,6 +360,20 @@ function spikeMesh(s) {
   return g;
 }
 
+// ---------- the helicopter: a dark body high up and a spotlight cone on the street ----------
+const heliMesh = new THREE.Group();
+{
+  const hb = new THREE.Mesh(new THREE.CapsuleGeometry(1.1, 3, 4, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x15171c, metalness: 0.6, roughness: 0.4 }));
+  const boom = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 4.5), hb.material); boom.position.z = -3.6;
+  const blink = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2020).multiplyScalar(6) })); blink.position.y = -1.1;
+  const beam = new THREE.SpotLight(0xdfe8ff, 9000, 90, 0.34, 0.35, 1.2); beam.position.set(0, -1, 0);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(CFG.heli.radius, CFG.heli.height, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x9fb4ff, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide }));
+  cone.position.y = -CFG.heli.height / 2;
+  heliMesh.add(hb, boom, blink, beam, beam.target, cone);
+  heliMesh.userData = { beam, blink };
+  heliMesh.visible = false; scene.add(heliMesh);
+}
+
 // ---------- game state ----------
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -358,6 +396,7 @@ function newGame(player) {
     const cop = makeCar({ x: a.x + (k ? 4 : -4), z: a.z - 4 - k * 9, heading: 0, role: 'cop', ai: !(player === 'cop' && k === 0) });
     cop.mesh = carMesh('cop', 0x0c0d12); cops.push(cop);
   }
+  heliMesh.visible = false;
   state = { player, racer, cops, spikes: [], bust: 0, escape: 0, lost: 0, time: 0, over: null, heat: 1, next: null, r: rng(Date.now() & 0xffff), msgT: 0 };
   state.traffic = makeTraffic(city, state.r);
   const civColors = [0x9aa3ad, 0x2b3a55, 0xe8e6df, 0x5b1d24, 0x1d4a3a, 0x6b6f75, 0xc9a24a, 0x14161a];
@@ -459,7 +498,7 @@ function pause() { paused = !paused; $('paused').hidden = !paused; }
 function stepAI(dt) {
   const { racer, cops } = state;
   for (const cop of cops) {
-    if (!cop.ai) continue;
+    if (!cop.ai || cop.parked) { if (cop.parked) cop.input = { throttle: 0, brake: 1, steer: 0, handbrake: true, nitro: false }; continue; }
     const t = chaseTarget(city, cop, racer);
     steerTo(cop, t.x, t.z, dt, { slowCorners: !sight(city, cop.x, cop.z, racer.x, racer.z) });
     // ahead of the racer and on its line: drop spikes in its path
@@ -498,6 +537,19 @@ function step(dt) {
     }
   }
   state.spikes = state.spikes.filter((s) => { if (s.life > 0) return true; scene.remove(s.mesh); return false; });
+  // heat 2+: roadblocks ahead (racer mode); heat 3+: the helicopter's spotlight
+  if (state.player === 'racer' && state.heat >= CFG.roadblock.heat && state.time > (state.nextBlock ?? 0)) {
+    state.nextBlock = state.time + 22;
+    for (const c of state.cops.filter((c) => c.parked)) scene.remove(c.mesh.group);
+    state.cops = state.cops.filter((c) => !c.parked);
+    const rb = makeRoadblock(city, state.racer);
+    for (const c of rb) { c.mesh = carMesh('cop', 0x0c0d12); state.cops.push(c); }
+    if (rb.length) flash('ROADBLOCK AHEAD!');
+  }
+  if (state.player === 'racer' && state.heat >= CFG.heli.heat && !state.heli) {
+    state.heli = { x: state.racer.x + 120, z: state.racer.z }; heliMesh.visible = true; flash('AIR SUPPORT: STAY OUT OF THE LIGHT');
+  }
+  if (state.heli) stepHeli(state.heli, state.racer, dt);
   // heat: more cops join a long chase
   if (state.player === 'racer' && state.cops.length < 4 && state.time > state.heat * 35) {
     state.heat++;
@@ -546,6 +598,12 @@ function sync(dt, now) {
   const near = built.lampSpots.map(([x, z]) => [x, z, (x - me.x) ** 2 + (z - me.z) ** 2]).sort((a, b) => a[2] - b[2]);
   lampLights.forEach((l, i) => l.position.set(near[i][0], 7.6, near[i][1]));
   if ((frameNo++ & 7) === 0) frontage.update(me.x, me.z);
+  if (state.heli) {
+    heliMesh.position.set(state.heli.x, CFG.heli.height, state.heli.z);
+    heliMesh.rotation.y = Math.atan2(state.racer.x - state.heli.x, state.racer.z - state.heli.z);
+    heliMesh.userData.beam.target.position.set(0, -CFG.heli.height, 0);
+    heliMesh.userData.blink.visible = Math.floor(now / 500) % 2 === 0;
+  }
   moon.position.set(me.x + 60, 140, me.z + 40); moon.target.position.set(me.x, 0, me.z);
   // chase camera
   const f = forwardOf(me.heading), sp = speedOf(me);
@@ -568,14 +626,15 @@ function drawMini(now) {
   const W = mini.width, S = W / city.size, me = state.me;
   const X = (x) => W - (x + city.half) * S, Z = (z) => W - (z + city.half) * S;
   mg.clearRect(0, 0, W, W);
-  mg.fillStyle = 'rgba(10,14,24,0.35)'; mg.fillRect(0, 0, W, W);
+  mg.fillStyle = 'rgba(8,11,20,0.78)'; mg.fillRect(0, 0, W, W);
   for (const b of city.buildings) {
-    mg.fillStyle = b.park ? 'rgba(40,120,70,0.3)' : 'rgba(120,140,180,0.32)';
+    mg.fillStyle = b.park ? 'rgba(50,140,80,0.75)' : 'rgba(110,125,160,0.8)';
     mg.fillRect(X(b.maxX), Z(b.maxZ), (b.maxX - b.minX) * S, (b.maxZ - b.minZ) * S);
   }
   const dot = (c, col, r) => { mg.fillStyle = col; mg.beginPath(); mg.arc(X(c.x), Z(c.z), r, 0, 7); mg.fill(); };
   for (const s of state.spikes) dot(s, 'rgba(255,210,60,0.9)', 2.5);
-  for (const c of state.traffic || []) dot(c, 'rgba(220,220,230,0.45)', 2.2);
+  for (const c of state.traffic || []) dot(c, 'rgba(220,220,230,0.7)', 2.2);
+  if (state.heli) { mg.strokeStyle = 'rgba(255,255,255,0.8)'; mg.lineWidth = 2; mg.beginPath(); mg.arc(X(state.heli.x), Z(state.heli.z), CFG.heli.radius * S, 0, 7); mg.stroke(); }
   const blink = Math.floor(now / 200) % 2;
   for (const c of state.cops) if (c !== me) dot(c, blink ? '#ff3040' : '#3070ff', 4);
   if (state.racer !== me) dot(state.racer, '#ff9a20', 4.5);
@@ -625,4 +684,4 @@ $('again').onclick = () => newGame(state.player);
 $('swap').onclick = () => newGame(state.player === 'racer' ? 'cop' : 'racer');
 $('resume').onclick = pause;
 $('pauseBtn').onclick = () => { if (state && !state.over) pause(); };
-$('menuBtn').onclick = () => { $('end').hidden = true; $('hud').hidden = true; $('menu').hidden = false; if (state) { for (const c of [state.racer, ...state.cops, ...state.traffic]) scene.remove(c.mesh.group); for (const s of state.spikes) scene.remove(s.mesh); } state = null; };
+$('menuBtn').onclick = () => { heliMesh.visible = false; $('end').hidden = true; $('hud').hidden = true; $('menu').hidden = false; if (state) { for (const c of [state.racer, ...state.cops, ...state.traffic]) scene.remove(c.mesh.group); for (const s of state.spikes) scene.remove(s.mesh); } state = null; };
