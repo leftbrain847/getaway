@@ -167,3 +167,10 @@ test('a glancing wall hit scrapes along it and keeps most of the speed', () => {
   assert.ok(c.vz > 28, 'speed along the wall kept');
   assert.ok(c.vx <= 0.5, 'no longer heading into the wall');
 });
+
+test('a bump shoves rather than bounces: two cars meeting head on mostly lose their closing speed', () => {
+  const a = makeCar({ x: 0, z: 0, role: 'cop' }), b = makeCar({ x: 0, z: 4.0, heading: Math.PI, role: 'cop' });
+  a.vz = 10; b.vz = -10;
+  collideCars(a, b);
+  assert.ok(Math.abs(a.vz) < 3 && Math.abs(b.vz) < 3, `rebound ${a.vz.toFixed(2)}, ${b.vz.toFixed(2)}`);
+});
