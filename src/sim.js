@@ -130,10 +130,10 @@ export function collideWalls(c, city, cfg = CFG) {
         c.vx *= 0.9; c.vz *= 0.9;
       }
     }
-    const lim = city.half - R;
-    if (Math.abs(p.x) > lim) { c.x -= p.x - Math.sign(p.x) * lim; hit = Math.max(hit, Math.abs(c.vx)); c.vx *= -cfg.car.wallBounce; }
-    if (Math.abs(p.z) > lim) { c.z -= p.z - Math.sign(p.z) * lim; hit = Math.max(hit, Math.abs(c.vz)); c.vz *= -cfg.car.wallBounce; }
   }
+  const lim = city.half - R - CFG.car.circleOffset;
+  if (Math.abs(c.x) > lim) { c.x = Math.sign(c.x) * lim; hit = Math.max(hit, Math.abs(c.vx)); c.vx = -Math.sign(c.x) * Math.abs(c.vx) * cfg.car.wallBounce; }
+  if (Math.abs(c.z) > lim) { c.z = Math.sign(c.z) * lim; hit = Math.max(hit, Math.abs(c.vz)); c.vz = -Math.sign(c.z) * Math.abs(c.vz) * cfg.car.wallBounce; }
   return hit;
 }
 
@@ -265,8 +265,15 @@ export function routeNode(city, c, x, z) {
   const R = city.roads;
   const atNode = Math.abs(c.x - R[me.i]) < 6 && Math.abs(c.z - R[me.j]) < 6;
   if (!atNode) {
-    // get onto the grid: head for the node ahead that moves toward the goal
-    return { x: R[me.i], z: R[me.j] };
+    // on a road between two nodes: head for the end of this block that is nearer the goal
+    const half = CFG.city.road / 2;
+    const below = (v) => { let k = 0; while (k < R.length - 2 && R[k + 1] < v) k++; return k; };
+    const cost = (nx, nz) => Math.abs(nx - x) + Math.abs(nz - z);
+    let ends;
+    if (Math.abs(c.x - R[me.i]) < half) { const k = below(c.z); ends = [{ x: R[me.i], z: R[k] }, { x: R[me.i], z: R[k + 1] }]; }
+    else if (Math.abs(c.z - R[me.j]) < half) { const k = below(c.x); ends = [{ x: R[k], z: R[me.j] }, { x: R[k + 1], z: R[me.j] }]; }
+    else return { x: R[me.i], z: R[me.j] };
+    return cost(ends[0].x, ends[0].z) <= cost(ends[1].x, ends[1].z) ? ends[0] : ends[1];
   }
   const di = Math.sign(to.i - me.i), dj = Math.sign(to.j - me.j);
   if (di === 0 && dj === 0) return { x, z };

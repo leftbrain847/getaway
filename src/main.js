@@ -305,6 +305,7 @@ let state = null;
 function roadSpot(i, j) { return { x: city.roads[i], z: city.roads[j] }; }
 
 function newGame(player) {
+  paused = false; $('paused').hidden = true;
   if (state) for (const c of [state.racer, ...state.cops]) scene.remove(c.mesh.group);
   if (state) for (const s of state.spikes) scene.remove(s.mesh);
   const n = city.roads.length, mid = Math.floor(n / 2);
@@ -328,7 +329,7 @@ function flash(text, secs = 1.4) { const m = $('msg'); m.textContent = text; m.c
 
 // ---------- input ----------
 const keys = new Set();
-window.addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'KeyE' || e.code === 'KeyQ') act(); if (e.code === 'Escape' && state) pause(); });
+window.addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'KeyE' || e.code === 'KeyQ') act(); if (e.code === 'Escape' && state && !state.over) pause(); });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 const touch = { left: false, right: false, gas: false, brake: false, nitro: false, drift: false };
 for (const b of document.querySelectorAll('[data-t]')) {
@@ -345,7 +346,7 @@ function act() {
 function playerInput(c) {
   const k = (...codes) => codes.some((x) => keys.has(x));
   const steer = (k('KeyD', 'ArrowRight') || touch.right ? 1 : 0) - (k('KeyA', 'ArrowLeft') || touch.left ? 1 : 0);
-  const auto = matchMedia('(pointer: coarse)').matches && !touch.brake; // phones: gas held unless braking
+  const auto = COARSE && !touch.brake; // phones: gas held unless braking
   c.input = {
     throttle: k('KeyW', 'ArrowUp') || touch.gas || auto ? 1 : 0,
     brake: k('KeyS', 'ArrowDown') || touch.brake ? 1 : 0,
@@ -353,6 +354,7 @@ function playerInput(c) {
   };
 }
 let paused = false;
+const COARSE = matchMedia('(pointer: coarse)').matches;
 function pause() { paused = !paused; $('paused').hidden = !paused; }
 
 // ---------- AI ----------
@@ -477,6 +479,7 @@ function drawMini(now) {
   mg.save(); mg.translate(x, y); mg.rotate(me.heading); mg.fillStyle = '#fff';
   mg.beginPath(); mg.moveTo(0, -7); mg.lineTo(5, 5); mg.lineTo(0, 2); mg.lineTo(-5, 5); mg.closePath(); mg.fill(); mg.restore();
 }
+let hudDt = 1 / 60;
 function hud(now) {
   const me = state.me;
   $('speed').textContent = Math.round(speedOf(me) * 3.6);
@@ -488,7 +491,7 @@ function hud(now) {
   $('clock').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
   $('heat').textContent = state.player === 'racer' ? `HEAT ${state.heat}` : `SPIKES ${me.spikesLeft}`;
   $('tires').hidden = !me.popped;
-  if (state.msgT > 0) { state.msgT -= 1 / 60; if (state.msgT <= 0) $('msg').classList.remove('show'); }
+  if (state.msgT > 0) { state.msgT -= hudDt; if (state.msgT <= 0) $('msg').classList.remove('show'); }
   drawMini(now);
 }
 
@@ -502,7 +505,7 @@ function frame(now) {
     stepSparks(dt);
     stepRain(dt, camera.position.x, camera.position.z);
     sync(dt, now);
-    hud(now);
+    hudDt = dt; hud(now);
   } else if (!state) {
     // menu: slow orbit over the city
     const t = now / 1000 * 0.06;

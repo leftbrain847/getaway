@@ -67,3 +67,19 @@ test('racer AI heads for an intersection away from the cop', () => {
   const n = fleeNode(city, racer, [makeCar({ x: R[3], z: R[1], role: 'cop' })], rng(1));
   assert.ok(n.z >= R[3], 'not back toward the cop');
 });
+
+test('an AI cop finds a racer hidden around corners', async () => {
+  const { chaseTarget, steerTo } = await import('../src/sim.js');
+  const R = city.roads;
+  const cop = makeCar({ x: R[1], z: R[1], heading: 0, role: 'cop', ai: true });
+  const racer = makeCar({ x: R[7], z: R[7] });
+  const start = Math.hypot(cop.x - racer.x, cop.z - racer.z);
+  let best = start;
+  for (let i = 0; i < 120 * 40; i++) {
+    const t = chaseTarget(city, cop, racer);
+    steerTo(cop, t.x, t.z, 1 / 120);
+    stepCar(cop, 1 / 120); collideWalls(cop, city);
+    best = Math.min(best, Math.hypot(cop.x - racer.x, cop.z - racer.z));
+  }
+  assert.ok(best < 15, `cop got within ${best.toFixed(1)} m (from ${start.toFixed(0)})`);
+});
