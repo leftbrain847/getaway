@@ -11,6 +11,9 @@ export const CFG = {
     radius: 1.15, // m: each of the two collision circles
     circleOffset: 1.05, // m: circles sit this far ahead of and behind centre
     wallBounce: 0.35,
+    latGrip: 24, // m/s² of cornering pull the tyres give: the yaw rate is held to latGrip / speed
+    maxYaw: 2.2, // rad/s: the fastest any car turns, however slow
+    handbrakeYaw: 1.6, // the handbrake lets the car rotate this much harder (the drift)
     carBounce: 0.45,
   },
   spikes: { length: 9, depth: 1.2, life: 25, popSpeed: 0.45, popGrip: 0.55, max: 3, cooldown: 4 },
@@ -96,7 +99,11 @@ export function stepCar(c, dt, cfg = CFG) {
   // steering: less lock at speed
   const lock = k.steer / (1 + Math.abs(fwd) / 28);
   c.steer += (clamp(inp.steer, -1, 1) * lock - c.steer) * Math.min(1, 10 * dt);
-  const turn = (fwd / k.wheelbase) * Math.tan(c.steer) * (inp.handbrake ? 1.35 : 1);
+  // the tyres can only turn the car so hard: the yaw rate is held to what `latGrip` of sideways pull allows at this speed
+  // (and to `maxYaw` when slow), so full lock at 200 km/h is a long sweep, not a spin; the handbrake lets it rotate more
+  const hb = inp.handbrake ? cfg.car.handbrakeYaw : 1;
+  const yawCap = Math.min(cfg.car.maxYaw, cfg.car.latGrip / Math.max(1, Math.abs(fwd))) * hb;
+  const turn = clamp((fwd / k.wheelbase) * Math.tan(c.steer) * hb, -yawCap, yawCap);
   // free yaw (from a pit or a crash) decays; steering yaw added on top
   c.yaw -= c.yaw * Math.min(1, 1.6 * dt);
   if (c.spun > 0) c.spun = Math.max(0, c.spun - dt);
