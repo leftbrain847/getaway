@@ -2,7 +2,7 @@
 theme: "games"
 tags: [game, three_js, driving]
 what: "Night-city cop chase in the browser: run as the racer or hunt as the cop, with spike strips, PIT maneuvers and a minimap"
-next: "Traffic, roadblocks and helicopter; better car models from 3D_engine; sound"
+next: "Less perfect street grid, EMP for the racer, heat tuning, sound"
 active: true
 public: true
 settings_done: false
