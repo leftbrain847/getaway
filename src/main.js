@@ -4,12 +4,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
   CFG, makeCity, makeCar, stepCar, collideWalls, collideCars, dropSpikes, onSpikes, judge, chaseTarget, fleeNode, steerTo,
   speedOf, forwardOf, aheadOf, rng, sight,
 } from './sim.js';
 import { TOUCH, stickSteer, knobAt, padArm } from './controls.js';
+import { makeTraffic, trafficStep } from './sim.js';
+import { buildFrontage, FRONTAGE } from './frontage.js';
 
 const LOOK = {
   exposure: 1.05,
@@ -153,9 +154,12 @@ function buildCity() {
       }
       continue;
     }
-    const geo = new THREE.BoxGeometry(w, b.h, d);
+    // the street faces are 3D_engine buildings (frontage.js); a tower rises from the block's middle behind them
+    const inset = FRONTAGE.depth + 1;
+    b.h = Math.max(b.h, 34);
+    const geo = new THREE.BoxGeometry(w - 2 * inset, b.h, d - 2 * inset);
     const uv = geo.attributes.uv;
-    const faceScale = [[d, b.h], [d, b.h], [0, 0], [0, 0], [w, b.h], [w, b.h]];
+    const faceScale = [[d - 2 * inset, b.h], [d - 2 * inset, b.h], [0, 0], [0, 0], [w - 2 * inset, b.h], [w - 2 * inset, b.h]];
     for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
       const i = f * 4 + k, [su, sv] = faceScale[f];
       uv.setXY(i, uv.getX(i) * su / 12, uv.getY(i) * sv / 24);
@@ -166,11 +170,11 @@ function buildCity() {
     if (r() < 0.55) {
       const sw = 3 + r() * 6, sh = 0.6 + r() * 1.6;
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), neonMats[Math.floor(r() * neonMats.length)]);
-      const side = Math.floor(r() * 4), y = 4 + r() * Math.min(18, b.h - 6);
-      if (side === 0) { sign.position.set(cx, y, b.maxZ + 0.05); }
-      else if (side === 1) { sign.position.set(cx, y, b.minZ - 0.05); sign.rotation.y = Math.PI; }
-      else if (side === 2) { sign.position.set(b.maxX + 0.05, y, cz); sign.rotation.y = Math.PI / 2; }
-      else { sign.position.set(b.minX - 0.05, y, cz); sign.rotation.y = -Math.PI / 2; }
+      const side = Math.floor(r() * 4), y = 30 + r() * Math.max(1, b.h - 34);
+      if (side === 0) { sign.position.set(cx, y, b.maxZ - inset + 0.05); }
+      else if (side === 1) { sign.position.set(cx, y, b.minZ + inset - 0.05); sign.rotation.y = Math.PI; }
+      else if (side === 2) { sign.position.set(b.maxX - inset + 0.05, y, cz); sign.rotation.y = Math.PI / 2; }
+      else { sign.position.set(b.minX + inset - 0.05, y, cz); sign.rotation.y = -Math.PI / 2; }
       group.add(sign);
     }
     if (b.h > 60) {
@@ -195,49 +199,79 @@ function buildCity() {
 }
 const built = buildCity();
 scene.add(built.group);
+const frontage = buildFrontage(city.buildings, rng(77));
+scene.add(frontage.group);
+frontage.update(0, 0);
 const lampLights = Array.from({ length: 6 }, () => { const l = new THREE.PointLight(0xffc887, 60, 34, 1.6); scene.add(l); return l; });
 
 // ---------- cars ----------
-const bodyGeo = new RoundedBoxGeometry(2.0, 0.7, 4.5, 4, 0.22);
-const cabinGeo = new RoundedBoxGeometry(1.7, 0.6, 2.2, 4, 0.25);
-const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 18); wheelGeo.rotateZ(Math.PI / 2);
+// car bodies: a side profile extruded across the car with a rounded bevel, then a glass greenhouse and a roof
+const CAR_SHAPES = {
+  // [z, y] around the side, front at +z (metres)
+  coupe: { body: [[-2.25, 0.32], [2.2, 0.32], [2.28, 0.5], [2.15, 0.78], [1.0, 0.95], [-1.6, 0.98], [-2.25, 0.92]], width: 1.94,
+    glass: [[-1.45, 0.95], [0.95, 0.95], [0.1, 1.33], [-0.9, 1.33], [-1.7, 1.0]], gw: 1.62 },
+  sedan: { body: [[-2.4, 0.34], [2.3, 0.34], [2.38, 0.52], [2.25, 0.84], [1.15, 0.98], [-1.85, 1.0], [-2.4, 0.95]], width: 1.98,
+    glass: [[-1.6, 0.98], [1.05, 0.98], [0.35, 1.45], [-1.15, 1.45], [-1.9, 1.02]], gw: 1.7 },
+  hatch: { body: [[-1.95, 0.34], [1.95, 0.34], [2.02, 0.52], [1.9, 0.8], [0.95, 0.96], [-1.85, 0.98], [-1.98, 0.9]], width: 1.82,
+    glass: [[-1.85, 0.96], [0.9, 0.96], [0.2, 1.48], [-1.75, 1.46], [-1.9, 1.0]], gw: 1.6 },
+};
+function profileGeo(pts, width, bevel) {
+  const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+  const g = new THREE.ExtrudeGeometry(sh, { depth: width - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 1 });
+  g.rotateY(-Math.PI / 2); g.translate(width / 2 - bevel, 0, 0); g.computeVertexNormals();
+  return g;
+}
+const carGeos = {};
+for (const [k, c] of Object.entries(CAR_SHAPES)) carGeos[k] = { body: profileGeo(c.body, c.width, 0.12), glass: profileGeo(c.glass, c.gw, 0.08) };
+const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 20); wheelGeo.rotateZ(Math.PI / 2);
 const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.8 });
 const rimMat = new THREE.MeshStandardMaterial({ color: 0xb0b4bc, metalness: 1, roughness: 0.25 });
-const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x05070b, metalness: 0.2, roughness: 0.05, clearcoat: 1, envMapIntensity: 2 });
+const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x05070b, metalness: 0.3, roughness: 0.04, clearcoat: 1, envMapIntensity: 2.2 });
 const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xeaf2ff).multiplyScalar(6) });
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.6 });
 
 function carMesh(role, paint) {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.7, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.6 });
-  const body = new THREE.Mesh(bodyGeo, bodyMat); body.position.y = 0.62; body.castShadow = true; g.add(body);
-  const cabin = new THREE.Mesh(cabinGeo, role === 'cop' ? glassMat : glassMat); cabin.position.set(0, 1.15, -0.25); cabin.castShadow = true; g.add(cabin);
+  const kind = role === 'racer' ? 'coupe' : role === 'cop' ? 'sedan' : (Math.random() < 0.5 ? 'hatch' : 'sedan');
+  const shape = CAR_SHAPES[kind], geos = carGeos[kind];
+  const bodyMat = new THREE.MeshPhysicalMaterial({ color: paint, metalness: role === 'civ' ? 0.4 : 0.7, roughness: role === 'civ' ? 0.4 : 0.26, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.6 });
+  const body = new THREE.Mesh(geos.body, bodyMat); body.castShadow = true; g.add(body);
+  const glass = new THREE.Mesh(geos.glass, glassMat); glass.castShadow = true; g.add(glass);
+  const nose = shape.body[2][0], tailZ = shape.body[0][0];
+  // grille / diffuser
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(shape.width * 0.6, 0.14, 0.06), darkMat); grille.position.set(0, 0.46, nose + 0.02); g.add(grille);
   if (role === 'cop') {
-    const doors = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.42, 2.0), new THREE.MeshPhysicalMaterial({ color: 0xf2f2f2, metalness: 0.3, roughness: 0.3, clearcoat: 1 }));
-    doors.position.set(0, 0.62, -0.1); g.add(doors);
-  } else {
-    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.45), bodyMat); spoiler.position.set(0, 1.18, -2.05); g.add(spoiler);
+    // two-tone: white doors over the black car
+    const doors = new THREE.Mesh(new THREE.BoxGeometry(shape.width + 0.04, 0.34, 2.1), new THREE.MeshPhysicalMaterial({ color: 0xf2f2f2, metalness: 0.3, roughness: 0.3, clearcoat: 1 }));
+    doors.position.set(0, 0.68, -0.15); g.add(doors);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.12), darkMat); bar.position.set(0, 0.5, nose + 0.15); g.add(bar);
+  } else if (role === 'racer') {
+    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.4), bodyMat); spoiler.position.set(0, 1.18, tailZ + 0.25); g.add(spoiler);
+    for (const x of [-0.7, 0.7]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.1), darkMat); post.position.set(x, 1.05, tailZ + 0.25); g.add(post); }
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.01, 1.1), new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 0.3 }));
+    stripe.position.set(0, 0.965, 1.55); stripe.rotation.x = 0.12; g.add(stripe);
   }
   const wheels = [];
-  for (const [x, z] of [[-0.95, 1.4], [0.95, 1.4], [-0.95, -1.4], [0.95, -1.4]]) {
+  const wz = Math.min(1.45, nose - 0.75);
+  for (const [x, z] of [[-0.86, wz], [0.86, wz], [-0.86, -wz], [0.86, -wz]]) {
     const w = new THREE.Group(); w.position.set(x, 0.36, z);
     w.add(new THREE.Mesh(wheelGeo, wheelMat));
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.31, 10).rotateZ(Math.PI / 2), rimMat); w.add(rim);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.29, 12).rotateZ(Math.PI / 2), rimMat); w.add(rim);
     g.add(w); wheels.push(w);
   }
-  for (const x of [-0.65, 0.65]) {
-    const h = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.05), headMat); h.position.set(x, 0.72, 2.26); g.add(h);
-  }
+  for (const x of [-0.62, 0.62]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.11, 0.05), headMat); h.position.set(x, 0.7, nose - 0.08); h.rotation.x = -0.5; g.add(h); }
   const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1020).multiplyScalar(2) });
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 0.05), tailMat); tail.position.set(0, 0.8, -2.26); g.add(tail);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(shape.width * 0.85, 0.09, 0.05), tailMat); tail.position.set(0, 0.8, tailZ + 0.02); g.add(tail);
   const parts = { group: g, wheels, tailMat, spin: 0 };
   if (role === 'cop') {
     const red = new THREE.MeshBasicMaterial({ color: 0xff0000 }), blue = new THREE.MeshBasicMaterial({ color: 0x0040ff });
-    const rl = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.14, 0.3), red); rl.position.set(-0.35, 1.52, -0.2);
-    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.14, 0.3), blue); bl.position.set(0.35, 1.52, -0.2);
+    const top = shape.glass[2][1] + 0.08;
+    const rl = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 0.28), red); rl.position.set(-0.33, top, -0.4);
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 0.28), blue); bl.position.set(0.33, top, -0.4);
     const light = new THREE.PointLight(0xff0000, 30, 22, 1.5); light.position.set(0, 2.2, 0);
     g.add(rl, bl, light);
     Object.assign(parts, { red, blue, light });
-  } else {
+  } else if (role === 'racer') {
     const spot = new THREE.SpotLight(0xeaf2ff, 260, 70, 0.5, 0.45, 1.4);
     spot.position.set(0, 0.9, 2.2); spot.target.position.set(0, 0, 18);
     g.add(spot, spot.target); parts.spot = spot;
@@ -313,6 +347,7 @@ function newGame(player) {
   Object.assign(touch, { brake: false, nitro: false, drift: false, steer: 0 });
   if (state) for (const c of [state.racer, ...state.cops]) scene.remove(c.mesh.group);
   if (state) for (const s of state.spikes) scene.remove(s.mesh);
+  if (state) for (const c of state.traffic) scene.remove(c.mesh.group);
   const n = city.roads.length, mid = Math.floor(n / 2);
   const a = roadSpot(mid, 1);
   const racer = makeCar({ x: a.x, z: a.z + 30, heading: 0, role: 'racer', ai: player !== 'racer' });
@@ -324,6 +359,9 @@ function newGame(player) {
     cop.mesh = carMesh('cop', 0x0c0d12); cops.push(cop);
   }
   state = { player, racer, cops, spikes: [], bust: 0, escape: 0, lost: 0, time: 0, over: null, heat: 1, next: null, r: rng(Date.now() & 0xffff), msgT: 0 };
+  state.traffic = makeTraffic(city, state.r);
+  const civColors = [0x9aa3ad, 0x2b3a55, 0xe8e6df, 0x5b1d24, 0x1d4a3a, 0x6b6f75, 0xc9a24a, 0x14161a];
+  state.traffic.forEach((c, k) => { c.mesh = carMesh('civ', civColors[k % civColors.length]); });
   state.me = player === 'racer' ? racer : cops[0];
   $('spikeArm').hidden = player !== 'cop';
   $('menu').hidden = true; $('end').hidden = true; $('hud').hidden = false;
@@ -362,17 +400,26 @@ function bindPad(el) {
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 }
 bindStick($('stick')); bindPad($('pad'));
-// which side the stick is on: left by default, remembered on this device
-const SIDE_KEY = 'getaway.stick-side.v1';
-function setSide(side) {
-  document.body.classList.toggle('stick-right', side === 'right');
-  for (const b of document.querySelectorAll('.sideBtn')) b.textContent = side === 'right' ? 'STICK: RIGHT ⇄' : 'STICK: LEFT ⇄';
-  try { localStorage.setItem(SIDE_KEY, side); } catch { /* no storage: still works this visit */ }
+// settings (the gear): stick side (left by default) and inverted steering (off), remembered on this device
+const SETTINGS_KEY = 'getaway.settings.v1';
+const settings = { side: 'left', invert: false };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('getaway.stick-side.v1') === 'right' ? '{"side":"right"}' : '{}'), JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { /* defaults */ }
+function applySettings() {
+  document.body.classList.toggle('stick-right', settings.side === 'right');
+  $('setSide').textContent = settings.side === 'right' ? 'Right' : 'Left';
+  $('setInvert').textContent = settings.invert ? 'On' : 'Off';
+  $('setInvert').classList.toggle('onBtn', settings.invert);
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* no storage: still works this visit */ }
 }
-let side = 'left';
-try { side = localStorage.getItem(SIDE_KEY) === 'right' ? 'right' : 'left'; } catch { /* default */ }
-setSide(side);
-for (const b of document.querySelectorAll('.sideBtn')) b.onclick = () => { side = side === 'left' ? 'right' : 'left'; setSide(side); };
+$('setSide').onclick = () => { settings.side = settings.side === 'left' ? 'right' : 'left'; applySettings(); };
+$('setInvert').onclick = () => { settings.invert = !settings.invert; applySettings(); };
+let pausedBySettings = false;
+for (const b of document.querySelectorAll('.gear')) b.onclick = () => {
+  $('settings').hidden = false;
+  if (state && !state.over && !paused) { pausedBySettings = true; pause(); $('paused').hidden = true; }
+};
+$('setDone').onclick = () => { $('settings').hidden = true; if (pausedBySettings) { pausedBySettings = false; pause(); } };
+applySettings();
 // full screen, landscape locked where the browser allows (Android Chrome; iPhone Safari: Add to Home Screen instead)
 function canFull() { return !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); }
 async function goFull() {
@@ -394,7 +441,9 @@ function act() {
 }
 function playerInput(c) {
   const k = (...codes) => codes.some((x) => keys.has(x));
-  const steer = Math.max(-1, Math.min(1, (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0) + touch.steer));
+  // the chase camera looks down +z, so the screen's right is the sim's -x: a right input is a negative sim steer
+  const screen = Math.max(-1, Math.min(1, (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0) + touch.steer));
+  const steer = -screen * (settings.invert ? -1 : 1);
   const auto = COARSE && !touch.brake; // phones: gas held unless braking
   c.input = {
     throttle: k('KeyW', 'ArrowUp') || touch.gas || auto ? 1 : 0,
@@ -430,14 +479,15 @@ function step(dt) {
   state.time += dt;
   playerInput(state.me);
   stepAI(dt);
-  const cars = [state.racer, ...state.cops];
+  for (const c of state.traffic) trafficStep(city, c, state.traffic, dt, state.r);
+  const cars = [state.racer, ...state.cops, ...state.traffic];
   for (const c of cars) { c.spikeCd = Math.max(0, c.spikeCd - dt); stepCar(c, dt); const hit = collideWalls(c, city); if (hit > 8) { burst(c.x, c.z, Math.min(40, hit * 2), 9); if (c === state.me) shake = Math.min(1, hit / 30); } }
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
     const r = collideCars(cars[i], cars[j]);
     if (r && r.speed > 4) {
       burst((cars[i].x + cars[j].x) / 2, (cars[i].z + cars[j].z) / 2, Math.min(60, r.speed * 3), 12);
       if (cars[i] === state.me || cars[j] === state.me) shake = Math.min(1, r.speed / 20);
-      if (r.pit) flash(r.pit === state.me ? 'YOU GOT PIT!' : 'PIT MANEUVER!');
+      if (r.pit && r.pit.role !== 'civ') flash(r.pit === state.me ? 'YOU GOT PIT!' : 'PIT MANEUVER!');
     }
   }
   for (const s of state.spikes) {
@@ -472,10 +522,10 @@ function endGame(v) {
 
 // ---------- render sync ----------
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
-let shake = 0;
+let shake = 0, frameNo = 0;
 function sync(dt, now) {
   const flashOn = Math.floor(now / 1000 * LOOK.copFlashHz) % 2 === 0;
-  for (const c of [state.racer, ...state.cops]) {
+  for (const c of [state.racer, ...state.cops, ...state.traffic]) {
     const m = c.mesh;
     m.group.position.set(c.x, 0, c.z);
     m.group.rotation.y = c.heading;
@@ -495,6 +545,7 @@ function sync(dt, now) {
   const me = state.me;
   const near = built.lampSpots.map(([x, z]) => [x, z, (x - me.x) ** 2 + (z - me.z) ** 2]).sort((a, b) => a[2] - b[2]);
   lampLights.forEach((l, i) => l.position.set(near[i][0], 7.6, near[i][1]));
+  if ((frameNo++ & 7) === 0) frontage.update(me.x, me.z);
   moon.position.set(me.x + 60, 140, me.z + 40); moon.target.position.set(me.x, 0, me.z);
   // chase camera
   const f = forwardOf(me.heading), sp = speedOf(me);
@@ -513,19 +564,22 @@ function sync(dt, now) {
 // ---------- HUD + minimap ----------
 const mini = $('mini'), mg = mini.getContext('2d');
 function drawMini(now) {
+  // drawn as the chase camera sees the world: +z up, +x to the LEFT (the camera looks down +z)
   const W = mini.width, S = W / city.size, me = state.me;
+  const X = (x) => W - (x + city.half) * S, Z = (z) => W - (z + city.half) * S;
   mg.clearRect(0, 0, W, W);
   mg.fillStyle = 'rgba(10,14,24,0.35)'; mg.fillRect(0, 0, W, W);
-  mg.fillStyle = 'rgba(120,140,180,0.32)';
-  for (const b of city.buildings) { if (b.park) mg.fillStyle = 'rgba(40,120,70,0.3)'; mg.fillRect((b.minX + city.half) * S, W - (b.maxZ + city.half) * S, (b.maxX - b.minX) * S, (b.maxZ - b.minZ) * S); mg.fillStyle = 'rgba(120,140,180,0.32)'; }
-  const dot = (c, col, r) => { mg.fillStyle = col; mg.beginPath(); mg.arc((c.x + city.half) * S, W - (c.z + city.half) * S, r, 0, 7); mg.fill(); };
+  for (const b of city.buildings) {
+    mg.fillStyle = b.park ? 'rgba(40,120,70,0.3)' : 'rgba(120,140,180,0.32)';
+    mg.fillRect(X(b.maxX), Z(b.maxZ), (b.maxX - b.minX) * S, (b.maxZ - b.minZ) * S);
+  }
+  const dot = (c, col, r) => { mg.fillStyle = col; mg.beginPath(); mg.arc(X(c.x), Z(c.z), r, 0, 7); mg.fill(); };
   for (const s of state.spikes) dot(s, 'rgba(255,210,60,0.9)', 2.5);
+  for (const c of state.traffic || []) dot(c, 'rgba(220,220,230,0.45)', 2.2);
   const blink = Math.floor(now / 200) % 2;
   for (const c of state.cops) if (c !== me) dot(c, blink ? '#ff3040' : '#3070ff', 4);
   if (state.racer !== me) dot(state.racer, '#ff9a20', 4.5);
-  // me: an arrow
-  const x = (me.x + city.half) * S, y = W - (me.z + city.half) * S;
-  mg.save(); mg.translate(x, y); mg.rotate(me.heading); mg.fillStyle = '#fff';
+  mg.save(); mg.translate(X(me.x), Z(me.z)); mg.rotate(-me.heading); mg.fillStyle = '#fff';
   mg.beginPath(); mg.moveTo(0, -7); mg.lineTo(5, 5); mg.lineTo(0, 2); mg.lineTo(-5, 5); mg.closePath(); mg.fill(); mg.restore();
 }
 let hudDt = 1 / 60;
@@ -571,4 +625,4 @@ $('again').onclick = () => newGame(state.player);
 $('swap').onclick = () => newGame(state.player === 'racer' ? 'cop' : 'racer');
 $('resume').onclick = pause;
 $('pauseBtn').onclick = () => { if (state && !state.over) pause(); };
-$('menuBtn').onclick = () => { $('end').hidden = true; $('hud').hidden = true; $('menu').hidden = false; if (state) { for (const c of [state.racer, ...state.cops]) scene.remove(c.mesh.group); for (const s of state.spikes) scene.remove(s.mesh); } state = null; };
+$('menuBtn').onclick = () => { $('end').hidden = true; $('hud').hidden = true; $('menu').hidden = false; if (state) { for (const c of [state.racer, ...state.cops, ...state.traffic]) scene.remove(c.mesh.group); for (const s of state.spikes) scene.remove(s.mesh); } state = null; };

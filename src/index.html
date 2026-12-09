@@ -64,8 +64,12 @@ button:active{transform:scale(.96)}
 /* default (J, 2026-12-09): stick on the left, d-pad on the right; body.stick-right flips them back */
 body:not(.stick-right) #stick{right:auto;left:max(30px,env(safe-area-inset-left))}
 body:not(.stick-right) #pad{left:auto;right:max(30px,env(safe-area-inset-right))}
-.sideBtn{display:none;padding:10px 18px;font-size:13px}
-@media (pointer:coarse){.sideBtn{display:inline-block}}
+.setRow{display:flex;align-items:center;justify-content:space-between;gap:24px;width:min(320px,86vw);font-weight:700}
+.setRow button{min-width:110px;padding:12px 18px}
+.onBtn{background:linear-gradient(135deg,#f5c644,#b88a10);color:#111}
+#settings{z-index:5}
+#gearBtn{position:absolute;top:max(10px,env(safe-area-inset-top));left:calc(50% + 116px);pointer-events:auto;padding:6px 12px;font-size:12px;border-radius:999px}
+@media (pointer:coarse) and (orientation:portrait){#hud #gearBtn{left:auto;right:12px;top:calc(min(30vw,30vh,190px) + 102px)}}
 </style>
 </head>
 <body>
@@ -74,7 +78,7 @@ body:not(.stick-right) #pad{left:auto;right:max(30px,env(safe-area-inset-right))
   <h1>GETAWAY</h1>
   <p class="sub">Rain-soaked city. One fast car. Every cop in the district. Run from them, or be them.</p>
   <div class="row"><button id="playRacer" class="racer">RUN — RACER</button><button id="playCop" class="cop">CHASE — COP</button></div>
-  <div class="row"><button id="menuFs" class="fs">⛶ FULL SCREEN</button><button class="sideBtn"></button></div>
+  <div class="row"><button id="menuFs" class="fs">⛶ FULL SCREEN</button><button class="gear">⚙ SETTINGS</button></div>
   <p class="keys touch">Gas is automatic. The stick steers. D-pad: ▲ NOS · ▼ BRAKE · ◀ DRIFT · ▶ SPIKE (cop)<br>Racer: break line of sight for 8 s to escape. Cop: pin him till the meter fills. Ram his rear quarter to PIT him.</p>
   <p class="keys pc">W/↑ gas · S/↓ brake · A D steer · SPACE drift · SHIFT nitro · E spike strip (cop) · ESC pause<br>Racer: break line of sight for 8 s to escape. Cop: pin him till the meter fills. Ram his rear quarter to PIT him.</p>
 </div>
@@ -91,13 +95,20 @@ body:not(.stick-right) #pad{left:auto;right:max(30px,env(safe-area-inset-right))
   <div id="msg"></div>
   <button id="pauseBtn">❚❚ PAUSE</button>
   <button id="fsBtn" class="fs">⛶</button>
+  <button id="gearBtn" class="gear">⚙</button>
   <div id="touch">
     <div id="pad" class="glass"><i class="arm up" data-arm="up"><b>▲</b><span>NOS</span></i><i class="arm down" data-arm="down"><b>▼</b><span>BRAKE</span></i><i class="arm left" data-arm="left"><b>◀</b><span>DRIFT</span></i><i class="arm right" data-arm="right" id="spikeArm"><b>▶</b><span>SPIKE</span></i></div>
     <div id="stick" class="glass"><i class="ring"></i><i id="knob"></i><span class="lbl">STEER</span></div>
   </div>
 </div>
 <div id="rotate">TURN YOUR PHONE SIDEWAYS FOR THE BEST VIEW</div>
-<div id="paused" class="panel" hidden><h2>PAUSED</h2><button id="resume">RESUME</button><button class="sideBtn"></button></div>
+<div id="settings" class="panel" hidden>
+  <h2>SETTINGS</h2>
+  <div class="setRow"><span>Stick side</span><button id="setSide"></button></div>
+  <div class="setRow"><span>Invert steering</span><button id="setInvert"></button></div>
+  <button id="setDone" class="racer">DONE</button>
+</div>
+<div id="paused" class="panel" hidden><h2>PAUSED</h2><button id="resume">RESUME</button><button class="gear">⚙ SETTINGS</button></div>
 <div id="end" class="panel" hidden><h2 id="endTitle"></h2><p id="endText" class="sub"></p><div class="row"><button id="again" class="racer">AGAIN</button><button id="swap" class="cop">SWITCH SIDES</button><button id="menuBtn">MENU</button></div></div>
 <script type="module">/*APP*/</script>
 </body>
