@@ -8,7 +8,7 @@ import {
   CFG, makeCity, makeCar, stepCar, collideWalls, collideCars, dropSpikes, onSpikes, judge, chaseTarget, fleeNode, steerTo,
   speedOf, forwardOf, aheadOf, rng, sight,
 } from './sim.js';
-import { TOUCH, stickSteer, knobAt, padArm } from './controls.js';
+import { TOUCH, stickSteer, knobAt, padArm, stickPedal, DRIVE_SLIDERS, clampSlider } from './controls.js';
 import { makeTraffic, trafficStep, makeRoadblock, stepHeli } from './sim.js';
 import { buildFrontage, FRONTAGE } from './frontage.js';
 
@@ -382,7 +382,7 @@ function roadSpot(i, j) { return { x: city.roads[i], z: city.roads[j] }; }
 
 function newGame(player) {
   paused = false; $('paused').hidden = true;
-  Object.assign(touch, { brake: false, nitro: false, drift: false, steer: 0 });
+  Object.assign(touch, { brake: false, nitro: false, drift: false, steer: 0, throttle: 0, pedalBrake: 0 });
   if (state) for (const c of [state.racer, ...state.cops]) scene.remove(c.mesh.group);
   if (state) for (const s of state.spikes) scene.remove(s.mesh);
   if (state) for (const c of state.traffic) scene.remove(c.mesh.group);
@@ -402,6 +402,7 @@ function newGame(player) {
   const civColors = [0x9aa3ad, 0x2b3a55, 0xe8e6df, 0x5b1d24, 0x1d4a3a, 0x6b6f75, 0xc9a24a, 0x14161a];
   state.traffic.forEach((c, k) => { c.mesh = carMesh('civ', civColors[k % civColors.length]); });
   state.me = player === 'racer' ? racer : cops[0];
+  state.me.tune = { accel: settings.accel, speed: settings.speed };
   $('spikeArm').hidden = player !== 'cop';
   $('menu').hidden = true; $('end').hidden = true; $('hud').hidden = false;
   flash(player === 'racer' ? 'LOSE THE COPS' : 'BUST THE RACER', 2.5);
@@ -414,14 +415,14 @@ function flash(text, secs = 1.4) { const m = $('msg'); m.textContent = text; m.c
 const keys = new Set();
 window.addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'KeyE' || e.code === 'KeyQ') act(); if (e.code === 'Escape' && state && !state.over) pause(); });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
-const touch = { left: false, right: false, gas: false, brake: false, nitro: false, drift: false, steer: 0 };
+const touch = { left: false, right: false, gas: false, brake: false, nitro: false, drift: false, steer: 0, throttle: 0, pedalBrake: 0 };
 // the football game's controls: a glass stick steers (bottom right), the d-pad does the rest (bottom left)
 function bindStick(el) {
   const knob = $('knob'); let id = null, cx = 0, cy = 0;
-  const move = (e) => { const k = knobAt(e.clientX - cx, e.clientY - cy); knob.style.transform = `translate(${k.x}px,${k.y}px)`; touch.steer = stickSteer(e.clientX - cx, e.clientY - cy); };
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); const r = el.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; el.classList.add('held'); move(e); });
+  const move = (e) => { const k = knobAt(e.clientX - cx, e.clientY - cy); knob.style.transform = `translate(${k.x}px,${k.y}px)`; touch.steer = stickSteer(e.clientX - cx, e.clientY - cy); const p = stickPedal(e.clientX - cx, e.clientY - cy); touch.throttle = p.throttle; touch.pedalBrake = p.brake; };
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { el.setPointerCapture(id); } catch { /* pointer already gone */ } const r = el.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; el.classList.add('held'); move(e); });
   el.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
-  const up = (e) => { if (e.pointerId !== id) return; id = null; touch.steer = 0; knob.style.transform = ''; el.classList.remove('held'); };
+  const up = (e) => { if (e.pointerId !== id) return; id = null; touch.steer = 0; touch.throttle = 0; touch.pedalBrake = 0; knob.style.transform = ''; el.classList.remove('held'); };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 }
 function bindPad(el) {
@@ -433,7 +434,7 @@ function bindPad(el) {
     if (arm) { const k = TOUCH.arms[arm]; if (k === 'act') act(); else touch[k] = true; el.querySelector(`[data-arm="${arm}"]`).classList.add('lit'); if (navigator.vibrate) navigator.vibrate(8); }
   };
   const at = (e) => { const r = el.getBoundingClientRect(); set(padArm(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2)); };
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); el.classList.add('held'); at(e); });
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { el.setPointerCapture(id); } catch { /* pointer already gone */ } el.classList.add('held'); at(e); });
   el.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
   const up = (e) => { if (e.pointerId !== id) return; id = null; set(null); el.classList.remove('held'); };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
@@ -441,9 +442,14 @@ function bindPad(el) {
 bindStick($('stick')); bindPad($('pad'));
 // settings (the gear): stick side (left by default) and inverted steering (off), remembered on this device
 const SETTINGS_KEY = 'getaway.settings.v1';
-const settings = { side: 'left', invert: false };
+const settings = { side: 'left', invert: false, accel: 1, speed: 1, steer: 1 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('getaway.stick-side.v1') === 'right' ? '{"side":"right"}' : '{}'), JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { /* defaults */ }
 function applySettings() {
+  for (const key of Object.keys(DRIVE_SLIDERS)) {
+    settings[key] = clampSlider(key, settings[key]);
+    const inp = $('set_' + key); if (inp) { inp.value = settings[key]; $('val_' + key).textContent = '×' + settings[key].toFixed(2); }
+  }
+  if (state && state.me) state.me.tune = { accel: settings.accel, speed: settings.speed };
   document.body.classList.toggle('stick-right', settings.side === 'right');
   $('setSide').textContent = settings.side === 'right' ? 'Right' : 'Left';
   $('setInvert').textContent = settings.invert ? 'On' : 'Off';
@@ -452,6 +458,17 @@ function applySettings() {
 }
 $('setSide').onclick = () => { settings.side = settings.side === 'left' ? 'right' : 'left'; applySettings(); };
 $('setInvert').onclick = () => { settings.invert = !settings.invert; applySettings(); };
+// sliders: acceleration, top speed, steering sensitivity (built from DRIVE_SLIDERS)
+for (const [key, d] of Object.entries(DRIVE_SLIDERS)) {
+  const row = document.createElement('div'); row.className = 'setRow slideRow';
+  const name = document.createElement('span'); name.textContent = d.label;
+  const val = document.createElement('b'); val.id = 'val_' + key;
+  const inp = document.createElement('input'); Object.assign(inp, { type: 'range', id: 'set_' + key, min: d.min, max: d.max, step: d.step });
+  inp.oninput = () => { settings[key] = Number(inp.value); applySettings(); };
+  const head = document.createElement('div'); head.className = 'slideHead'; head.append(name, val);
+  row.append(head, inp); $('setDone').before(row);
+}
+applySettings();
 let pausedBySettings = false;
 for (const b of document.querySelectorAll('.gear')) b.onclick = () => {
   $('settings').hidden = false;
@@ -482,11 +499,10 @@ function playerInput(c) {
   const k = (...codes) => codes.some((x) => keys.has(x));
   // the chase camera looks down +z, so the screen's right is the sim's -x: a right input is a negative sim steer
   const screen = Math.max(-1, Math.min(1, (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0) + touch.steer));
-  const steer = -screen * (settings.invert ? -1 : 1);
-  const auto = COARSE && !touch.brake; // phones: gas held unless braking
+  const steer = Math.max(-1, Math.min(1, -screen * settings.steer * (settings.invert ? -1 : 1)));
   c.input = {
-    throttle: k('KeyW', 'ArrowUp') || touch.gas || auto ? 1 : 0,
-    brake: k('KeyS', 'ArrowDown') || touch.brake ? 1 : 0,
+    throttle: k('KeyW', 'ArrowUp') || touch.gas ? 1 : touch.throttle,
+    brake: k('KeyS', 'ArrowDown') || touch.brake ? 1 : touch.pedalBrake, // held back: brakes, then reverses once stopped
     steer, handbrake: k('Space') || touch.drift, nitro: k('ShiftLeft', 'ShiftRight') || touch.nitro,
   };
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { TOUCH, stickSteer, knobAt, padArm } from '../src/controls.js';
+import { TOUCH, stickSteer, knobAt, padArm, stickPedal, clampSlider, DRIVE_SLIDERS } from '../src/controls.js';
 
 test('stick: dead zone, full lock at the rim, sides right', () => {
   assert.equal(stickSteer(TOUCH.stickR * 0.05, 0), 0);
@@ -25,4 +25,20 @@ test('d-pad: four arms, nothing in the middle', () => {
   assert.equal(padArm(r * 0.6, -r * 0.2), 'right');
   assert.equal(TOUCH.arms.up, 'nitro');
   assert.equal(TOUCH.arms.down, 'brake');
+});
+
+test('stick pedal: up is gas, back is brake then reverse, middle is coast', () => {
+  const R = TOUCH.stickR;
+  assert.deepEqual(stickPedal(0, 0), { throttle: 0, brake: 0 });
+  assert.equal(stickPedal(0, -R).throttle, 1);
+  assert.equal(stickPedal(0, R).brake, 1);
+  assert.equal(stickPedal(0, -R * 3).throttle, 1, 'held at full past the rim');
+  const half = stickPedal(R * 0.5, -R * 0.5);
+  assert.ok(half.throttle > 0 && half.throttle < 1 && half.brake === 0);
+});
+
+test('sliders clamp to their range and default on junk', () => {
+  assert.equal(clampSlider('speed', 99), DRIVE_SLIDERS.speed.max);
+  assert.equal(clampSlider('accel', 0), DRIVE_SLIDERS.accel.min);
+  assert.equal(clampSlider('steer', 'x'), 1);
 });
