@@ -150,3 +150,11 @@ test('the grid is not perfect: uneven blocks, but every street stays clear and w
     }
   } }
 });
+
+test('steering is held by the tyres: faster means a wider turn, never a spin', () => {
+  const yaw = (v) => { const c = makeCar({}); c.vz = v; c.input.steer = 1; c.input.throttle = 1; for (let i = 0; i < 60; i++) stepCar(c, 1 / 120); return Math.abs(c.heading) / 0.5; };
+  const slow = yaw(10), fast = yaw(55);
+  assert.ok(fast < slow, 'turns slower at speed');
+  assert.ok(fast <= CFG.car.latGrip / 50 + 0.05, 'held to the tyres\' pull at speed');
+  assert.ok(slow > 1, 'still turns a city corner when slow');
+});
