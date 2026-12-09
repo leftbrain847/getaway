@@ -42,3 +42,14 @@ test('sliders clamp to their range and default on junk', () => {
   assert.equal(clampSlider('accel', 0), DRIVE_SLIDERS.accel.min);
   assert.equal(clampSlider('steer', 'x'), 1);
 });
+
+test('road assist straightens onto the street only with the stick near the middle', async () => {
+  const { roadAssist, smoothSteer } = await import('../src/controls.js');
+  assert.ok(roadAssist(0.2, 0, 20, 1) < 0, 'pulls a car turned 0.2 rad back toward 0');
+  assert.ok(roadAssist(Math.PI / 2 - 0.2, 0, 20, 1) > 0, 'and onto the cross street');
+  assert.equal(roadAssist(0.2, 0.8, 20, 1), 0.8, 'a real steer is left alone');
+  assert.equal(roadAssist(0.2, 0, 20, 0), 0, 'off at zero');
+  assert.equal(roadAssist(0.2, 0, -5, 1), 0, 'not when reversing');
+  const into = smoothSteer(0, 1, 0.05, 1), back = smoothSteer(1, 0, 0.05, 1);
+  assert.ok(into > 0 && into < 1 && 1 - back > into, 'eases in, snaps back to straight faster');
+});

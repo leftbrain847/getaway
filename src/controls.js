@@ -45,5 +45,23 @@ export const DRIVE_SLIDERS = {
   accel: { label: 'Acceleration', min: 0.5, max: 1.8, step: 0.05, def: 1 },
   speed: { label: 'Top speed', min: 0.6, max: 1.5, step: 0.05, def: 1 },
   steer: { label: 'Steering sensitivity', min: 0.4, max: 1.8, step: 0.05, def: 1 },
+  assist: { label: 'Road assist', min: 0, max: 1, step: 0.05, def: 0.6 },
+  response: { label: 'Steering response', min: 0.3, max: 2, step: 0.05, def: 0.7 },
 };
 export function clampSlider(key, v) { const d = DRIVE_SLIDERS[key]; const n = Number(v); return Number.isFinite(n) ? Math.min(d.max, Math.max(d.min, n)) : d.def; }
+
+/** Road assist: with the stick near the middle and the car rolling forward, steer gently onto the nearest street axis (sim steer units). */
+export const ASSIST = { centre: 0.15, minSpeed: 3, gain: 2.2 };
+export function roadAssist(heading, steer, fwdSpeed, strength, cfg = ASSIST) {
+  if (strength <= 0 || Math.abs(steer) > cfg.centre || fwdSpeed < cfg.minSpeed) return steer;
+  const q = Math.PI / 2, target = Math.round(heading / q) * q;
+  let d = target - heading; d = Math.atan2(Math.sin(d), Math.cos(d));
+  return Math.max(-1, Math.min(1, steer + d * cfg.gain * strength));
+}
+
+/** Steady steering: the wheel follows the stick at `response` × 6/s turning in, and twice that coming back to straight. */
+export function smoothSteer(prev, target, dt, response) {
+  const back = Math.abs(target) < Math.abs(prev) || (prev !== 0 && Math.sign(target) !== Math.sign(prev));
+  const rate = 6 * response * (back ? 2 : 1);
+  return prev + (target - prev) * Math.min(1, rate * dt);
+}
