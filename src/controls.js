@@ -4,6 +4,7 @@ export const TOUCH = {
   stickR: 58, // px: knob travel radius
   dead: 0.12, // share of the radius that does nothing
   curve: 1.35, // >1 softens small steers for precision at speed
+  gasDead: 0.18, // share of the radius up or back before the pedal moves
   padR: 62, // px: d-pad radius
   padDead: 0.2, // share of the pad radius that picks no arm
   arms: { up: 'nitro', down: 'brake', left: 'drift', right: 'act' },
@@ -29,3 +30,20 @@ export function padArm(dx, dy, cfg = TOUCH) {
   const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
   return cfg.arms[dir] ? dir : null;
 }
+
+/** The stick's pedal: up is gas (0..1), back is brake then reverse (0..1), from the knob's offset (y down). */
+export function stickPedal(dx, dy, cfg = TOUCH) {
+  const share = Math.max(-1, Math.min(1, -dy / cfg.stickR)); // up = +
+  const mag = Math.abs(share);
+  if (mag <= cfg.gasDead) return { throttle: 0, brake: 0 };
+  const v = (mag - cfg.gasDead) / (1 - cfg.gasDead);
+  return share > 0 ? { throttle: v, brake: 0 } : { throttle: 0, brake: v };
+}
+
+/** Driver settings: sliders as multipliers on the car (1 = as tuned). */
+export const DRIVE_SLIDERS = {
+  accel: { label: 'Acceleration', min: 0.5, max: 1.8, step: 0.05, def: 1 },
+  speed: { label: 'Top speed', min: 0.6, max: 1.5, step: 0.05, def: 1 },
+  steer: { label: 'Steering sensitivity', min: 0.4, max: 1.8, step: 0.05, def: 1 },
+};
+export function clampSlider(key, v) { const d = DRIVE_SLIDERS[key]; const n = Number(v); return Number.isFinite(n) ? Math.min(d.max, Math.max(d.min, n)) : d.def; }

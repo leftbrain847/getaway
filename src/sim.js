@@ -72,7 +72,9 @@ export const forwardSpeed = (c) => { const f = forwardOf(c.heading); return c.vx
 
 /** One car, dt seconds: engine, brakes, grip, steering. */
 export function stepCar(c, dt, cfg = CFG) {
-  const k = cfg.car[c.role];
+  const base = cfg.car[c.role];
+  // the driver's sliders (player car only): multipliers on acceleration and top speed
+  const k = c.tune ? { ...base, accel: base.accel * c.tune.accel, maxSpeed: base.maxSpeed * c.tune.speed } : base;
   const f = forwardOf(c.heading), rt = rightOf(c.heading);
   let fwd = c.vx * f.x + c.vz * f.z;
   let lat = c.vx * rt.x + c.vz * rt.z;

@@ -129,3 +129,10 @@ test('helicopter: a racer in the spotlight cannot escape; outrunning it works', 
   const h = { x: 0, z: 0 }; stepHeli(h, { x: 1000, z: 0 }, 1);
   assert.ok(Math.abs(h.x - CFG.heli.speed) < 1e-9, 'moves at its own top speed');
 });
+
+test('driver sliders: a higher top speed and acceleration really change the car', () => {
+  const run = (tune) => { const c = makeCar({ x: 0, z: 0 }); c.tune = tune; c.input.throttle = 1; for (let i = 0; i < 120 * 3; i++) stepCar(c, 1 / 120); const v3 = speedOf(c); for (let i = 0; i < 120 * 12; i++) stepCar(c, 1 / 120); return [v3, speedOf(c)]; };
+  const [a1, top1] = run(null), [a2, top2] = run({ accel: 1.5, speed: 1.3 });
+  assert.ok(a2 > a1 * 1.3, 'faster off the line');
+  assert.ok(top2 > top1 * 1.2, 'higher top speed');
+});
