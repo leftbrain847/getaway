@@ -8,6 +8,7 @@ import {
   CFG, makeCity, makeCar, stepCar, collideWalls, collideCars, dropSpikes, onSpikes, judge, chaseTarget, fleeNode, steerTo,
   speedOf, forwardOf, aheadOf, rng, sight,
 } from './sim.js';
+import { MARKER, markerPose } from './marker.js';
 import { TOUCH, stickSteer, knobAt, padArm, stickPedal, DRIVE_SLIDERS, clampSlider } from './controls.js';
 import { makeTraffic, trafficStep, makeRoadblock, stepHeli } from './sim.js';
 import { buildFrontage, FRONTAGE } from './frontage.js';
@@ -361,6 +362,15 @@ function spikeMesh(s) {
 }
 
 // ---------- the helicopter: a dark body high up and a spotlight cone on the street ----------
+// the target marker: a glowing arrow and ring over the racer when you're the cop, seen through buildings
+const marker = new THREE.Group();
+{
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(MARKER.color).multiplyScalar(MARKER.glow), depthTest: false, transparent: true, opacity: 0.95 });
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.2, 4), mat); arrow.rotation.x = Math.PI; arrow.position.y = 1.1;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.16, 6, 24), mat); ring.rotation.x = Math.PI / 2; ring.position.y = 3;
+  for (const m of [arrow, ring]) { m.renderOrder = 999; marker.add(m); }
+  marker.visible = false; scene.add(marker);
+}
 const heliMesh = new THREE.Group();
 {
   const hb = new THREE.Mesh(new THREE.CapsuleGeometry(1.1, 3, 4, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x15171c, metalness: 0.6, roughness: 0.4 }));
@@ -614,6 +624,11 @@ function sync(dt, now) {
   const near = built.lampSpots.map(([x, z]) => [x, z, (x - me.x) ** 2 + (z - me.z) ** 2]).sort((a, b) => a[2] - b[2]);
   lampLights.forEach((l, i) => l.position.set(near[i][0], 7.6, near[i][1]));
   if ((frameNo++ & 7) === 0) frontage.update(me.x, me.z);
+  marker.visible = state.player === 'cop' && !state.over;
+  if (marker.visible) {
+    const p = markerPose(state.racer.x, state.racer.z, camera.position.x, camera.position.z, now / 1000);
+    marker.position.set(p.x, p.y, p.z); marker.scale.setScalar(p.scale); marker.rotation.y = p.spin;
+  }
   if (state.heli) {
     heliMesh.position.set(state.heli.x, CFG.heli.height, state.heli.z);
     heliMesh.rotation.y = Math.atan2(state.racer.x - state.heli.x, state.racer.z - state.heli.z);
@@ -653,7 +668,14 @@ function drawMini(now) {
   if (state.heli) { mg.strokeStyle = 'rgba(255,255,255,0.8)'; mg.lineWidth = 2; mg.beginPath(); mg.arc(X(state.heli.x), Z(state.heli.z), CFG.heli.radius * S, 0, 7); mg.stroke(); }
   const blink = Math.floor(now / 200) % 2;
   for (const c of state.cops) if (c !== me) dot(c, blink ? '#ff3040' : '#3070ff', 4);
-  if (state.racer !== me) dot(state.racer, '#ff9a20', 4.5);
+  if (state.racer !== me) {
+    // the target: a line to him, a pulsing ring and a big outlined dot
+    const tx = X(state.racer.x), tz = Z(state.racer.z), pulse = (now / 900) % 1;
+    mg.strokeStyle = 'rgba(255,160,32,0.55)'; mg.lineWidth = 1.5; mg.setLineDash([4, 4]);
+    mg.beginPath(); mg.moveTo(X(me.x), Z(me.z)); mg.lineTo(tx, tz); mg.stroke(); mg.setLineDash([]);
+    mg.strokeStyle = `rgba(255,160,32,${1 - pulse})`; mg.lineWidth = 2.5; mg.beginPath(); mg.arc(tx, tz, 6 + pulse * 14, 0, 7); mg.stroke();
+    dot(state.racer, '#fff', 8); dot(state.racer, '#ff9a20', 6);
+  }
   mg.save(); mg.translate(X(me.x), Z(me.z)); mg.rotate(-me.heading); mg.fillStyle = '#fff';
   mg.beginPath(); mg.moveTo(0, -7); mg.lineTo(5, 5); mg.lineTo(0, 2); mg.lineTo(-5, 5); mg.closePath(); mg.fill(); mg.restore();
 }
@@ -667,7 +689,7 @@ function hud(now) {
   $('escapeLabel').textContent = state.player === 'racer' ? 'ESCAPE' : 'LOSING HIM';
   const left = state.player === 'cop' ? Math.max(0, CFG.copWin.seconds - state.time) : state.time;
   $('clock').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
-  $('heat').textContent = state.player === 'racer' ? `HEAT ${state.heat}` : `SPIKES ${me.spikesLeft}`;
+  $('heat').textContent = state.player === 'racer' ? `HEAT ${state.heat}` : `SPIKES ${me.spikesLeft} · TARGET ${Math.round(Math.hypot(state.racer.x - me.x, state.racer.z - me.z))} M`;
   $('tires').hidden = !me.popped;
   if (state.msgT > 0) { state.msgT -= hudDt; if (state.msgT <= 0) $('msg').classList.remove('show'); }
   drawMini(now);
