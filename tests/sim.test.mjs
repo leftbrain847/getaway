@@ -100,3 +100,32 @@ test('traffic drives the grid, keeps moving and stays on the roads', async () =>
   for (const c of cars) assert.ok(Number.isFinite(c.x) && Math.abs(c.x) < city.half && Math.abs(c.z) < city.half);
   assert.ok(start.length);
 });
+
+test('roadblock: parked cops across the road ahead of the racer', async () => {
+  const { makeRoadblock, nodeAt } = await import('../src/sim.js');
+  const R = city.roads, racer = makeCar({ x: R[2], z: R[2] + 10, heading: 0 });
+  const rb = makeRoadblock(city, racer);
+  assert.equal(rb.length, CFG.roadblock.cars);
+  for (const c of rb) { assert.ok(c.parked && c.role === 'cop'); assert.ok(c.z > racer.z + 50, 'ahead'); assert.ok(Math.abs(c.x - R[2]) < CFG.city.road / 2); }
+  assert.ok(Math.abs(rb[0].x - rb[1].x) > 4, 'side by side across the road');
+  // at the city edge, facing out: none
+  const edge = makeCar({ x: R[2], z: R[R.length - 1], heading: 0 });
+  assert.equal(makeRoadblock(city, edge).length, 0);
+  assert.ok(nodeAt);
+});
+
+test('helicopter: a racer in the spotlight cannot escape; outrunning it works', async () => {
+  const { stepHeli } = await import('../src/sim.js');
+  const R = city.roads;
+  const racer = makeCar({ x: R[1], z: R[1] });
+  const far = makeCar({ x: R[R.length - 1], z: R[R.length - 1], role: 'cop' });
+  const st = { player: 'racer', racer, cops: [far], heli: { x: racer.x, z: racer.z }, bust: 0, lost: 0, escape: 0, time: 0 };
+  let v = null;
+  for (let i = 0; i < 60 * 20 && !v; i++) v = judge(st, 1 / 60, city);
+  assert.equal(v, null, 'held in the light');
+  st.heli = { x: racer.x + 500, z: racer.z };
+  for (let i = 0; i < 60 * 20 && !v; i++) v = judge(st, 1 / 60, city);
+  assert.equal(v, 'escaped');
+  const h = { x: 0, z: 0 }; stepHeli(h, { x: 1000, z: 0 }, 1);
+  assert.ok(Math.abs(h.x - CFG.heli.speed) < 1e-9, 'moves at its own top speed');
+});

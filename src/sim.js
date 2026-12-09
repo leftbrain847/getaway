@@ -19,6 +19,8 @@ export const CFG = {
   bust: { radius: 9, speed: 4, fill: 0.55, drain: 0.35 }, // meter 0..1 per second
   escape: { distance: 140, seconds: 8 }, // racer: no cop this close and no sight for this long
   copWin: { seconds: 180, lostDistance: 260, lostSeconds: 10 },
+  roadblock: { ahead: 2, cars: 2, gap: 5.2, heat: 2 }, // nodes ahead of the racer; parked cops across the road
+  heli: { heat: 3, radius: 22, height: 38, follow: 0.7, speed: 34 }, // spotlight: a racer inside it is seen
   traffic: { count: 16, lane: 4.2, reach: 7, look: 14, cruise: 0.7 }, // civilian cars: keep right, lane m off centre
 };
 
@@ -311,6 +313,7 @@ export function judge(state, dt, city, cfg = CFG) {
     near = Math.min(near, d);
     if (d < cfg.escape.distance && sight(city, cop.x, cop.z, racer.x, racer.z)) seen = true;
   }
+  if (state.heli && Math.hypot(state.heli.x - racer.x, state.heli.z - racer.z) < cfg.heli.radius) seen = true;
   const pinned = near < cfg.bust.radius && speedOf(racer) < cfg.bust.speed;
   state.bust = clamp(state.bust + (pinned ? cfg.bust.fill : -cfg.bust.drain) * dt, 0, 1);
   if (state.bust >= 1) return 'busted';
@@ -363,7 +366,36 @@ export function trafficStep(city, c, others, dt, r, cfg = CFG) {
     const ahead = aheadOf(c, o.x, o.z);
     if (ahead > 0 && ahead < cfg.traffic.look && Math.abs(sideOf(c, o.x, o.z)) < 2.2) { block = true; break; }
   }
+  c.blockT = block ? (c.blockT || 0) + dt : 0;
+  if (c.blockT > 3) { c.blockT = 0; c.reverseT = 1.2; } // stuck nose to nose: back off and go round
   steerTo(c, g.x, g.z, dt, { throttle: block ? 0 : cfg.traffic.cruise });
   c.input.nitro = false; c.input.handbrake = false;
-  if (block) c.input.brake = 0.6;
+  if (block && c.reverseT <= 0) c.input.brake = 0.6;
+}
+
+/** A roadblock: parked cop cars across the road `ahead` intersections in front of the racer. Returns car states. */
+export function makeRoadblock(city, racer, cfg = CFG) {
+  const R = city.roads, n = R.length, me = nodeAt(city, racer.x, racer.z), f = forwardOf(racer.heading);
+  const alongX = Math.abs(f.x) > Math.abs(f.z);
+  const step = alongX ? Math.sign(f.x) : Math.sign(f.z);
+  const k = cfg.roadblock.ahead;
+  const i = alongX ? Math.max(0, Math.min(n - 1, me.i + step * k)) : me.i;
+  const j = alongX ? me.j : Math.max(0, Math.min(n - 1, me.j + step * k));
+  if (i === me.i && j === me.j) return [];
+  const out = [];
+  for (let c = 0; c < cfg.roadblock.cars; c++) {
+    const off = (c - (cfg.roadblock.cars - 1) / 2) * cfg.roadblock.gap;
+    // across the road: side by side along the road's width, nose pointing across it
+    const x = R[i] + (alongX ? 0 : off), z = R[j] + (alongX ? off : 0);
+    const car = makeCar({ x, z, heading: alongX ? 0 : Math.PI / 2, role: 'cop', ai: false });
+    car.parked = true; out.push(car);
+  }
+  return out;
+}
+
+/** The helicopter: drifts toward the racer at its own top speed, so a fast racer can outrun the light. */
+export function stepHeli(heli, racer, dt, cfg = CFG) {
+  const dx = racer.x - heli.x, dz = racer.z - heli.z, d = Math.hypot(dx, dz);
+  const move = Math.min(d, cfg.heli.speed * dt);
+  if (d > 1e-6) { heli.x += (dx / d) * move; heli.z += (dz / d) * move; }
 }
