@@ -102,7 +102,7 @@ export function buildFrontage(blocks, rng) {
     // long sides face +z (north street) and -z (south street); short sides fit between them
     const row = (len, widths) => { const used = widths.reduce((a, c) => a + c, 0), gap = (len - used) / (widths.length + 1); let s = gap; return widths.map((w) => { const c = s + w / 2; s += w + gap; return c; }); };
     // as many shops as fit the side, and now and then one left out (an alley or a lot), so no two blocks read alike
-    const fit = (len, w) => { const n = Math.max(1, Math.floor(len / w)); const ws = Array(n).fill(w); if (n > 1 && rng() < FRONTAGE.gapChance) ws.splice(Math.floor(rng() * n), 1); return ws; };
+    const fit = (len, w) => { const n = Math.floor(len / w); const ws = Array(n).fill(w); if (n > 1 && rng() < FRONTAGE.gapChance) ws.splice(Math.floor(rng() * n), 1); return ws; };
     for (const [len, w, at] of [
       [W, FRONTAGE.widths[0], (c, k) => k ? [b.maxX - c, b.minZ + D / 2, Math.PI] : [b.minX + c, b.maxZ - D / 2, 0]],
       [L - 2 * D, FRONTAGE.shortWidths[0], (c, k) => k ? [b.minX + D / 2, b.maxZ - D - c, -Math.PI / 2] : [b.maxX - D / 2, b.minZ + D + c, Math.PI / 2]],
