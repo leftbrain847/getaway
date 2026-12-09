@@ -520,7 +520,8 @@ function playerInput(c) {
   const steer = roadAssist(c.heading, wheel, forwardSpeed(c), settings.assist);
   c.input = {
     // gas is the d-pad's middle (or auto gas); pushing the stick up adds gas only with Stick gas on. Pulling back always brakes, then reverses
-    throttle: k('KeyW', 'ArrowUp') || touch.gas || (settings.autoGas && !touch.brake && !touch.pedalBrake && !k('KeyS', 'ArrowDown')) ? 1 : settings.stickGas ? touch.throttle : 0,
+    // NOS is gas too: one thumb can't hold the pad's middle and ▲ at once
+    throttle: k('KeyW', 'ArrowUp') || touch.gas || touch.nitro || (settings.autoGas && !touch.brake && !touch.pedalBrake && !k('KeyS', 'ArrowDown')) ? 1 : settings.stickGas ? touch.throttle : 0,
     brake: k('KeyS', 'ArrowDown') || touch.brake ? 1 : touch.pedalBrake, // held back: brakes, then reverses once stopped
     steer, handbrake: k('Space') || touch.drift, nitro: k('ShiftLeft', 'ShiftRight') || touch.nitro,
   };
