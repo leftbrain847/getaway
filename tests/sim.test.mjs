@@ -1,0 +1,85 @@
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { CFG, makeCity, makeCar, stepCar, collideWalls, collideCars, dropSpikes, onSpikes, judge, sight, speedOf, fleeNode, rng } from '../src/sim.js';
+
+const city = makeCity();
+const road = city.roads[2];
+
+test('a car on gas accelerates down the road and tops out', () => {
+  const c = makeCar({ x: road, z: road });
+  c.input.throttle = 1;
+  for (let i = 0; i < 120 * 10; i++) stepCar(c, 1 / 120);
+  assert.ok(speedOf(c) > CFG.car.racer.maxSpeed * 0.9 && speedOf(c) < CFG.car.racer.maxSpeed * 1.05);
+});
+
+test('buildings are solid', () => {
+  const b = city.solid[0];
+  const c = makeCar({ x: (b.minX + b.maxX) / 2, z: b.minZ - 1.5, heading: 0 });
+  c.vz = 30;
+  for (let i = 0; i < 120; i++) { stepCar(c, 1 / 120); collideWalls(c, city); }
+  assert.ok(c.z < b.minZ, 'stayed out of the building');
+});
+
+test('spike strip pops a racer that drives over it, and only the other side', () => {
+  const cop = makeCar({ x: road, z: road, heading: 0, role: 'cop' });
+  const s = dropSpikes(cop);
+  assert.ok(s && cop.spikesLeft === CFG.spikes.max - 1);
+  assert.equal(dropSpikes(cop), null, 'cooldown holds the next strip');
+  const racer = makeCar({ x: s.x, z: s.z });
+  assert.ok(onSpikes(racer, s));
+  racer.popped = true; racer.input.throttle = 1;
+  for (let i = 0; i < 120 * 10; i++) stepCar(racer, 1 / 120);
+  assert.ok(speedOf(racer) < CFG.car.racer.maxSpeed * CFG.spikes.popSpeed * 1.05);
+});
+
+test('a nose into the rear quarter is a PIT and spins the target', () => {
+  const racer = makeCar({ x: road, z: road, heading: 0 });
+  racer.vz = 30;
+  const cop = makeCar({ x: road + 1.9, z: road - 1.9, heading: -0.35, role: 'cop' });
+  cop.vx = -6; cop.vz = 34;
+  const r = collideCars(cop, racer);
+  assert.ok(r && r.pit === racer, 'racer was pitted');
+  assert.ok(Math.abs(racer.yaw) > 2 && racer.spun > 0);
+});
+
+test('a pinned, stopped racer gets busted; a hidden one escapes', () => {
+  const racer = makeCar({ x: road, z: road });
+  const cop = makeCar({ x: road + 4, z: road, role: 'cop' });
+  const st = { player: 'racer', racer, cops: [cop], bust: 0, lost: 0, escape: 0, time: 0 };
+  let v = null;
+  for (let i = 0; i < 600 && !v; i++) v = judge(st, 1 / 60, city);
+  assert.equal(v, 'busted');
+  const far = { player: 'racer', racer, cops: [makeCar({ x: -road, z: -road, role: 'cop' })], bust: 0, lost: 0, escape: 0, time: 0 };
+  far.cops[0].x = city.roads[city.roads.length - 1]; far.cops[0].z = city.roads[city.roads.length - 1];
+  v = null;
+  for (let i = 0; i < 60 * 20 && !v; i++) v = judge(far, 1 / 60, city);
+  assert.equal(v, 'escaped');
+});
+
+test('sight is blocked by a building and clear along a road', () => {
+  const b = city.solid[0];
+  assert.equal(sight(city, (b.minX + b.maxX) / 2, b.minZ - 5, (b.minX + b.maxX) / 2, b.maxZ + 5), false);
+  assert.equal(sight(city, road, city.roads[0], road, city.roads[city.roads.length - 1]), true);
+});
+
+test('racer AI heads for an intersection away from the cop', () => {
+  const R = city.roads, racer = makeCar({ x: R[3], z: R[3], heading: 0 });
+  const n = fleeNode(city, racer, [makeCar({ x: R[3], z: R[1], role: 'cop' })], rng(1));
+  assert.ok(n.z >= R[3], 'not back toward the cop');
+});
+
+test('an AI cop finds a racer hidden around corners', async () => {
+  const { chaseTarget, steerTo } = await import('../src/sim.js');
+  const R = city.roads;
+  const cop = makeCar({ x: R[1], z: R[1], heading: 0, role: 'cop', ai: true });
+  const racer = makeCar({ x: R[7], z: R[7] });
+  const start = Math.hypot(cop.x - racer.x, cop.z - racer.z);
+  let best = start;
+  for (let i = 0; i < 120 * 40; i++) {
+    const t = chaseTarget(city, cop, racer);
+    steerTo(cop, t.x, t.z, 1 / 120);
+    stepCar(cop, 1 / 120); collideWalls(cop, city);
+    best = Math.min(best, Math.hypot(cop.x - racer.x, cop.z - racer.z));
+  }
+  assert.ok(best < 15, `cop got within ${best.toFixed(1)} m (from ${start.toFixed(0)})`);
+});

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Getaway</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#04060b;color:#eef2ff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+.panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(ellipse at center,rgba(4,6,11,.25),rgba(4,6,11,.85));text-align:center;padding:24px}
+.panel[hidden],#hud[hidden],[hidden]{display:none!important}
+h1{font-size:clamp(48px,12vw,120px);font-weight:900;font-style:italic;letter-spacing:-.04em;background:linear-gradient(180deg,#fff 0%,#ff3a5c 55%,#7a0820 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 24px rgba(255,40,80,.45))}
+.sub{opacity:.75;max-width:520px;line-height:1.5}
+.row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+button{font:inherit;font-weight:800;letter-spacing:.08em;border:0;border-radius:12px;padding:16px 26px;cursor:pointer;color:#fff;background:rgba(255,255,255,.08);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.18);transition:transform .1s}
+button:active{transform:scale(.96)}
+.racer{background:linear-gradient(135deg,#d0102a,#6a0016);box-shadow:0 0 30px rgba(220,20,50,.45)}
+.cop{background:linear-gradient(135deg,#1840ff,#0a1450);box-shadow:0 0 30px rgba(40,80,255,.45)}
+.keys{font-size:13px;opacity:.6;line-height:1.7}
+#hud{position:fixed;inset:0;pointer-events:none}
+#mini{position:absolute;top:14px;right:14px;width:min(30vw,190px);height:min(30vw,190px);border-radius:14px;border:1px solid rgba(255,255,255,.18);opacity:.85}
+#topl{position:absolute;top:14px;left:14px;display:flex;flex-direction:column;gap:6px;font-weight:800;letter-spacing:.1em;font-size:13px}
+#clock{font-size:28px;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.bar{width:min(42vw,220px);height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+.bar i{display:block;height:100%;width:0}
+#bust{background:linear-gradient(90deg,#ff2040,#ff7080)}
+#escape{background:linear-gradient(90deg,#20d0ff,#80f0ff)}
+#nitro{background:linear-gradient(90deg,#4060ff,#c040ff)}
+#speedo{position:absolute;right:20px;bottom:max(20px,env(safe-area-inset-bottom));text-align:right}
+#speed{font-size:56px;font-weight:900;font-style:italic;font-variant-numeric:tabular-nums;line-height:1}
+#speedo small{font-weight:700;opacity:.6;letter-spacing:.15em}
+#tires{color:#ffcc30;font-weight:900;letter-spacing:.1em}
+#msg{position:absolute;top:26%;left:0;right:0;text-align:center;font-size:clamp(26px,6vw,54px);font-weight:900;font-style:italic;letter-spacing:.02em;opacity:0;transform:scale(.9);transition:opacity .2s,transform .2s;text-shadow:0 0 20px rgba(255,60,90,.8)}
+#msg.show{opacity:1;transform:scale(1)}
+#end h2{font-size:clamp(48px,11vw,100px);font-weight:900;font-style:italic}
+#end h2.win{color:#40e0ff;text-shadow:0 0 30px rgba(60,200,255,.6)}
+#end h2.lose{color:#ff3050;text-shadow:0 0 30px rgba(255,40,70,.6)}
+#touch{position:absolute;inset:auto 0 0 0;height:42vh;display:none;pointer-events:none}
+@media (pointer:coarse){#touch{display:block}#speedo{bottom:auto;top:calc(min(30vw,190px) + 26px)}}
+#touch button{position:absolute;pointer-events:auto;padding:0;border-radius:50%;width:84px;height:84px;font-size:13px;background:rgba(255,255,255,.07)}
+#touch button.on{background:rgba(255,255,255,.28)}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="menu" class="panel">
+  <h1>GETAWAY</h1>
+  <p class="sub">Rain-soaked city. One fast car. Every cop in the district. Run from them, or be them.</p>
+  <div class="row"><button id="playRacer" class="racer">RUN — RACER</button><button id="playCop" class="cop">CHASE — COP</button></div>
+  <p class="keys">W/↑ gas · S/↓ brake · A D steer · SPACE drift · SHIFT nitro · E spike strip (cop) · ESC pause<br>Racer: break line of sight for 8 s to escape. Cop: pin him till the meter fills. Ram his rear quarter to PIT him.</p>
+</div>
+<div id="hud" hidden>
+  <canvas id="mini" width="380" height="380"></canvas>
+  <div id="topl">
+    <div id="clock">0:00</div>
+    <div id="heat">HEAT 1</div>
+    <div>BUST</div><div class="bar"><i id="bust"></i></div>
+    <div id="escapeLabel">ESCAPE</div><div class="bar"><i id="escape"></i></div>
+    <div>NITRO</div><div class="bar"><i id="nitro"></i></div>
+  </div>
+  <div id="speedo"><div id="speed">0</div><small>KM/H</small><div id="tires" hidden>TIRES BLOWN</div></div>
+  <div id="msg"></div>
+  <div id="touch">
+    <button data-t="left" style="left:16px;bottom:30px">◀</button>
+    <button data-t="right" style="left:112px;bottom:30px">▶</button>
+    <button data-t="brake" style="right:16px;bottom:30px">BRAKE</button>
+    <button data-t="drift" style="right:112px;bottom:30px">DRIFT</button>
+    <button data-t="nitro" style="right:16px;bottom:126px">NOS</button>
+    <button data-t="act" style="right:112px;bottom:126px">SPIKE</button>
+  </div>
+</div>
+<div id="paused" class="panel" hidden><h2>PAUSED</h2><button id="resume">RESUME</button></div>
+<div id="end" class="panel" hidden><h2 id="endTitle"></h2><p id="endText" class="sub"></p><div class="row"><button id="again" class="racer">AGAIN</button><button id="swap" class="cop">SWITCH SIDES</button><button id="menuBtn">MENU</button></div></div>
+<script type="module">/*APP*/</script>
+</body>
+</html>

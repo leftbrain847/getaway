@@ -1,31 +1,27 @@
-# PROJECT_NAME
+# Getaway
 
-One line: what this does and who it's for.
+A rain-soaked night city in the browser. Run as the racer and lose the cops, or play the cop and bust him: spike strips, PIT maneuvers, nitro, drifting, and a transparent minimap top right. One self-contained page (three.js bundled in).
 
 ## Run
 ```
-# exact commands from a clean clone
+npm install
+npm run build        # writes dist/Getaway.html; open it in a browser
 ```
+Keys: W/↑ gas · S/↓ brake · A D steer · Space drift · Shift nitro · E spike strip (cop) · Esc pause. Phones get touch buttons (gas is held).
 
 ## Test
 ```
-# exact test command (CI runs the same thing)
+npm test
 ```
 
 ## Deployed
-- Live: (link)
-- Day snapshot: `YYYY-MM-DD - Project` (frozen; never edited)
-- Living version: `live/Project.html` (updated by every later change)
+- Day snapshot: `2026-12-08 - Getaway` (frozen; never edited)
+- Living version: `live/Getaway.html` (updated by every later change)
+
+## Code
+- `src/sim.js`: pure, deterministic sim (car physics, collisions with PIT detection, spike strips, line of sight, AI, bust/escape rules). All tuning in `CFG`.
+- `src/main.js`: three.js renderer (bloom, ACES, shadows, wet-road reflections, rain, cop lights). Look settings in `LOOK`.
+- `scripts/build.mjs`: bundles everything into one HTML file.
 
 ## Ship a sprint day
-Set `project` in `sprint.config.json`, then freeze the day's page:
-```
-node scripts/snapshot.mjs <page.html>            # private
-node scripts/snapshot.mjs <page.html> --public   # opts in to the public sprint site
-```
-Commit `snapshots/` to `main` (via PR). The index's nightly refresh logs the day automatically; public pages still have to pass its UAT and secret scan.
-
-After the day, changes refresh the living version instead (never a new snapshot):
-```
-node scripts/snapshot.mjs <page.html> --live    # live/<Project>.html; the homepage tile opens it
-```
+`node scripts/snapshot.mjs dist/Getaway.html --public`; after the day, `--live --public`.
