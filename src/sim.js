@@ -10,7 +10,8 @@ export const CFG = {
     drag: 0.35, // 1/s rolling and air loss when coasting
     radius: 1.15, // m: each of the two collision circles
     circleOffset: 1.05, // m: circles sit this far ahead of and behind centre
-    wallBounce: 0.35,
+    wallBounce: 0.12, // share of the speed into a wall that bounces back
+    wallKeep: 0.97, // share of the speed along a wall kept as the car scrapes it (it slides on, not stops)
     latGrip: 24, // m/s² of cornering pull the tyres give: the yaw rate is held to latGrip / speed
     maxYaw: 2.2, // rad/s: the fastest any car turns, however slow
     handbrakeYaw: 1.6, // the handbrake lets the car rotate this much harder (the drift)
@@ -139,7 +140,7 @@ export function collideWalls(c, city, cfg = CFG) {
         hit = Math.max(hit, -vn);
         c.vx -= (1 + cfg.car.wallBounce) * vn * dx;
         c.vz -= (1 + cfg.car.wallBounce) * vn * dz;
-        c.vx *= 0.9; c.vz *= 0.9;
+        c.vx *= cfg.car.wallKeep; c.vz *= cfg.car.wallKeep;
       }
     }
   }

@@ -18,7 +18,8 @@ test('stick: the knob stays inside the ring', () => {
 
 test('d-pad: four arms, nothing in the middle', () => {
   const r = TOUCH.padR;
-  assert.equal(padArm(0, 0), null);
+  assert.equal(padArm(0, 0), 'centre', 'the middle of the pad is gas');
+  assert.equal(padArm(0, 0, { ...TOUCH, arms: { ...TOUCH.arms, centre: undefined } }), null);
   assert.equal(padArm(0, -r * 0.6), 'up');
   assert.equal(padArm(0, r * 0.6), 'down');
   assert.equal(padArm(-r * 0.6, r * 0.2), 'left');

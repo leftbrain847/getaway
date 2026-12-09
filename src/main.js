@@ -453,7 +453,7 @@ function bindPad(el) {
 bindStick($('stick')); bindPad($('pad'));
 // settings (the gear): stick side (left by default) and inverted steering (off), remembered on this device
 const SETTINGS_KEY = 'getaway.settings.v1';
-const settings = { side: 'left', invert: false, accel: 1, speed: 1, steer: 1, assist: DRIVE_SLIDERS.assist.def, response: DRIVE_SLIDERS.response.def };
+const settings = { side: 'left', invert: false, autoGas: false, accel: 1, speed: 1, steer: 1, assist: DRIVE_SLIDERS.assist.def, response: DRIVE_SLIDERS.response.def };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('getaway.stick-side.v1') === 'right' ? '{"side":"right"}' : '{}'), JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { /* defaults */ }
 function applySettings() {
   for (const key of Object.keys(DRIVE_SLIDERS)) {
@@ -465,10 +465,12 @@ function applySettings() {
   $('setSide').textContent = settings.side === 'right' ? 'Right' : 'Left';
   $('setInvert').textContent = settings.invert ? 'On' : 'Off';
   $('setInvert').classList.toggle('onBtn', settings.invert);
+  settings.autoGas = settings.autoGas === true; $('setAuto').textContent = settings.autoGas ? 'On' : 'Off'; $('setAuto').classList.toggle('onBtn', settings.autoGas);
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* no storage: still works this visit */ }
 }
 $('setSide').onclick = () => { settings.side = settings.side === 'left' ? 'right' : 'left'; applySettings(); };
 $('setInvert').onclick = () => { settings.invert = !settings.invert; applySettings(); };
+$('setAuto').onclick = () => { settings.autoGas = !settings.autoGas; applySettings(); };
 // sliders: acceleration, top speed, steering sensitivity (built from DRIVE_SLIDERS)
 for (const [key, d] of Object.entries(DRIVE_SLIDERS)) {
   const row = document.createElement('div'); row.className = 'setRow slideRow';
@@ -515,7 +517,7 @@ function playerInput(c) {
   wheel = smoothSteer(wheel, want, STEP, settings.response);
   const steer = roadAssist(c.heading, wheel, forwardSpeed(c), settings.assist);
   c.input = {
-    throttle: k('KeyW', 'ArrowUp') || touch.gas ? 1 : touch.throttle,
+    throttle: k('KeyW', 'ArrowUp') || touch.gas || (settings.autoGas && !touch.brake && !touch.pedalBrake) ? 1 : touch.throttle,
     brake: k('KeyS', 'ArrowDown') || touch.brake ? 1 : touch.pedalBrake, // held back: brakes, then reverses once stopped
     steer, handbrake: k('Space') || touch.drift, nitro: k('ShiftLeft', 'ShiftRight') || touch.nitro,
   };

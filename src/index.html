@@ -47,6 +47,8 @@ button:active{transform:scale(.96)}
 #knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.22));border:1px solid rgba(255,255,255,.75);box-shadow:0 3px 10px rgba(0,0,0,.4)}
 #stick.held #knob{background:linear-gradient(180deg,rgba(255,255,255,.8),rgba(255,255,255,.4))}
 .lbl{position:absolute;left:0;right:0;bottom:-18px;text-align:center;font-size:10px;font-weight:800;letter-spacing:.15em;opacity:.7}
+#pad .arm.centre{left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:1px solid rgba(255,255,255,.45);display:flex;align-items:center;justify-content:center;transform:none}
+#pad .arm.centre span{position:static;font-size:11px}
 #pad{width:150px;height:150px;left:max(30px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom))}
 .arm{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;width:60px;height:46px;font-style:normal;font-size:9px;font-weight:800;letter-spacing:.1em;color:rgba(255,255,255,.85)}
 .arm b{font-size:15px;line-height:1}
@@ -98,7 +100,7 @@ body:not(.stick-right) #pad{left:auto;right:max(30px,env(safe-area-inset-right))
   <button id="fsBtn" class="fs">⛶</button>
   <button id="gearBtn" class="gear">⚙</button>
   <div id="touch">
-    <div id="pad" class="glass"><i class="arm up" data-arm="up"><b>▲</b><span>NOS</span></i><i class="arm down" data-arm="down"><b>▼</b><span>BRAKE</span></i><i class="arm left" data-arm="left"><b>◀</b><span>DRIFT</span></i><i class="arm right" data-arm="right" id="spikeArm"><b>▶</b><span>SPIKE</span></i></div>
+    <div id="pad" class="glass"><i class="arm up" data-arm="up"><b>▲</b><span>NOS</span></i><i class="arm down" data-arm="down"><b>▼</b><span>BRAKE</span></i><i class="arm left" data-arm="left"><b>◀</b><span>DRIFT</span></i><i class="arm right" data-arm="right" id="spikeArm"><b>▶</b><span>SPIKE</span></i><i class="arm centre" data-arm="centre"><span>GAS</span></i></div>
     <div id="stick" class="glass"><i class="ring"></i><i id="knob"></i><span class="lbl">DRIVE</span></div>
   </div>
 </div>
@@ -107,6 +109,7 @@ body:not(.stick-right) #pad{left:auto;right:max(30px,env(safe-area-inset-right))
   <h2>SETTINGS</h2>
   <div class="setRow"><span>Stick side</span><button id="setSide"></button></div>
   <div class="setRow"><span>Invert steering</span><button id="setInvert"></button></div>
+  <div class="setRow"><span>Auto gas</span><button id="setAuto"></button></div>
   <button id="setDone" class="racer">DONE</button>
 </div>
 <div id="paused" class="panel" hidden><h2>PAUSED</h2><button id="resume">RESUME</button><button class="gear">⚙ SETTINGS</button></div>

@@ -6,8 +6,8 @@ export const TOUCH = {
   curve: 1.35, // >1 softens small steers for precision at speed
   gasDead: 0.18, // share of the radius up or back before the pedal moves
   padR: 62, // px: d-pad radius
-  padDead: 0.2, // share of the pad radius that picks no arm
-  arms: { up: 'nitro', down: 'brake', left: 'drift', right: 'act' },
+  padDead: 0.36, // share of the pad radius that is the centre button (gas)
+  arms: { up: 'nitro', down: 'brake', left: 'drift', right: 'act', centre: 'gas' },
 };
 
 /** Steer -1..1 from the knob's offset (x only; up and down do nothing). */
@@ -26,7 +26,7 @@ export function knobAt(dx, dy, cfg = TOUCH) {
 
 /** Which d-pad arm a finger at (dx, dy) presses, or null in the middle. */
 export function padArm(dx, dy, cfg = TOUCH) {
-  if (Math.hypot(dx, dy) < cfg.padR * cfg.padDead) return null;
+  if (Math.hypot(dx, dy) < cfg.padR * cfg.padDead) return cfg.arms.centre ? 'centre' : null;
   const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
   return cfg.arms[dir] ? dir : null;
 }
