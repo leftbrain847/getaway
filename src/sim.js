@@ -2,7 +2,7 @@
 // All tuning lives in CFG; pass a copy to change it.
 
 export const CFG = {
-  city: { blocks: 8, block: 64, road: 18, seed: 7 },
+  city: { blocks: 8, block: 64, road: 18, seed: 7, jitter: 9, setback: [1.5, 4.5] }, // jitter: m each inner street moves off the even grid; setback: m a block's front sits back from the kerb, per side
   car: {
     racer: { accel: 19, maxSpeed: 62, reverse: 12, brake: 34, grip: 9, driftGrip: 2.2, steer: 0.62, wheelbase: 2.7, mass: 1300, nitro: 1.45 },
     civ: { accel: 7, maxSpeed: 15, reverse: 6, brake: 20, grip: 9, driftGrip: 3, steer: 0.55, wheelbase: 2.7, mass: 1500, nitro: 1 },
@@ -41,20 +41,19 @@ export function makeCity(cfg = CFG) {
   const r = rng(seed);
   const buildings = [];
   const roads = []; // centre lines
-  for (let i = 0; i <= blocks; i++) roads.push(-half + road / 2 + i * pitch);
+  // streets off the even grid: inner ones move up to `jitter` either way, so blocks run long and short
+  const jitter = cfg.city.jitter ?? 0, [padMin, padMax] = cfg.city.setback ?? [1.5, 1.5];
+  for (let i = 0; i <= blocks; i++) roads.push(-half + road / 2 + i * pitch + (i > 0 && i < blocks ? (r() * 2 - 1) * jitter : 0));
+  const pad = () => padMin + r() * (padMax - padMin);
   for (let bx = 0; bx < blocks; bx++) {
     for (let bz = 0; bz < blocks; bz++) {
-      const x0 = -half + road + bx * pitch;
-      const z0 = -half + road + bz * pitch;
+      const x0 = roads[bx] + road / 2, x1 = roads[bx + 1] - road / 2;
+      const z0 = roads[bz] + road / 2, z1 = roads[bz + 1] - road / 2;
       // a block is a park now and then (open space to cut through)
-      if (r() < 0.08) { buildings.push({ park: true, minX: x0, maxX: x0 + block, minZ: z0, maxZ: z0 + block, h: 0 }); continue; }
-      const split = 1; r();
-      const w = block / split;
-      for (let i = 0; i < split; i++) for (let j = 0; j < split; j++) {
-        const pad = 1.5;
-        const h = 14 + Math.pow(r(), 2.2) * 90 * (1 - Math.hypot(bx - blocks / 2, bz - blocks / 2) / blocks * 0.9);
-        buildings.push({ minX: x0 + i * w + pad, maxX: x0 + (i + 1) * w - pad, minZ: z0 + j * w + pad, maxZ: z0 + (j + 1) * w - pad, h, hue: r() });
-      }
+      if (r() < 0.08) { buildings.push({ park: true, minX: x0, maxX: x1, minZ: z0, maxZ: z1, h: 0 }); continue; }
+      const h = 14 + Math.pow(r(), 2.2) * 90 * (1 - Math.hypot(bx - blocks / 2, bz - blocks / 2) / blocks * 0.9);
+      // each side sits back from the kerb its own amount, so the street edge wanders
+      buildings.push({ minX: x0 + pad(), maxX: x1 - pad(), minZ: z0 + pad(), maxZ: z1 - pad(), h, hue: r(), yaw: (r() * 2 - 1) * 0.14 });
     }
   }
   return { size, half, pitch, roads, buildings, solid: buildings.filter((b) => !b.park) };
