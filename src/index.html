@@ -82,7 +82,7 @@ body:not(.stick-right) #pad{left:auto;right:max(30px,env(safe-area-inset-right))
   <p class="sub">Rain-soaked city. One fast car. Every cop in the district. Run from them, or be them.</p>
   <div class="row"><button id="playRacer" class="racer">RUN — RACER</button><button id="playCop" class="cop">CHASE — COP</button></div>
   <div class="row"><button id="menuFs" class="fs">⛶ FULL SCREEN</button><button class="gear">⚙ SETTINGS</button></div>
-  <p class="keys touch">Push the stick up to drive, pull it back to brake and reverse; left and right steer. ⚙ has speed, acceleration and steering sliders. D-pad: ▲ NOS · ▼ BRAKE · ◀ DRIFT · ▶ SPIKE (cop)<br>Racer: break line of sight for 8 s to escape. Cop: pin him till the meter fills. Ram his rear quarter to PIT him.</p>
+  <p class="keys touch">The stick steers; pull it back to brake and reverse. Hold the middle of the d-pad for gas. ⚙ has speed, acceleration and steering sliders. D-pad: ▲ NOS · ▼ BRAKE · ◀ DRIFT · ▶ SPIKE (cop)<br>Racer: break line of sight for 8 s to escape. Cop: pin him till the meter fills. Ram his rear quarter to PIT him.</p>
   <p class="keys pc">W/↑ gas · S/↓ brake · A D steer · SPACE drift · SHIFT nitro · E spike strip (cop) · ESC pause<br>Racer: break line of sight for 8 s to escape. Cop: pin him till the meter fills. Ram his rear quarter to PIT him.</p>
 </div>
 <div id="hud" hidden>
@@ -110,6 +110,7 @@ body:not(.stick-right) #pad{left:auto;right:max(30px,env(safe-area-inset-right))
   <div class="setRow"><span>Stick side</span><button id="setSide"></button></div>
   <div class="setRow"><span>Invert steering</span><button id="setInvert"></button></div>
   <div class="setRow"><span>Auto gas</span><button id="setAuto"></button></div>
+  <div class="setRow"><span>Stick up = gas</span><button id="setStickGas"></button></div>
   <button id="setDone" class="racer">DONE</button>
 </div>
 <div id="paused" class="panel" hidden><h2>PAUSED</h2><button id="resume">RESUME</button><button class="gear">⚙ SETTINGS</button></div>
