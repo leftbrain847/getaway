@@ -6,10 +6,10 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   CFG, makeCity, makeCar, stepCar, collideWalls, collideCars, dropSpikes, onSpikes, judge, chaseTarget, fleeNode, steerTo,
-  speedOf, forwardOf, aheadOf, rng, sight,
+  speedOf, forwardOf, forwardSpeed, aheadOf, rng, sight,
 } from './sim.js';
 import { MARKER, markerPose } from './marker.js';
-import { TOUCH, stickSteer, knobAt, padArm, stickPedal, DRIVE_SLIDERS, clampSlider } from './controls.js';
+import { TOUCH, stickSteer, knobAt, padArm, stickPedal, DRIVE_SLIDERS, clampSlider, roadAssist, smoothSteer } from './controls.js';
 import { makeTraffic, trafficStep, makeRoadblock, stepHeli } from './sim.js';
 import { buildFrontage, FRONTAGE } from './frontage.js';
 
@@ -391,6 +391,7 @@ let state = null;
 function roadSpot(i, j) { return { x: city.roads[i], z: city.roads[j] }; }
 
 function newGame(player) {
+  wheel = 0;
   paused = false; $('paused').hidden = true;
   Object.assign(touch, { brake: false, nitro: false, drift: false, steer: 0, throttle: 0, pedalBrake: 0 });
   if (state) for (const c of [state.racer, ...state.cops]) scene.remove(c.mesh.group);
@@ -452,7 +453,7 @@ function bindPad(el) {
 bindStick($('stick')); bindPad($('pad'));
 // settings (the gear): stick side (left by default) and inverted steering (off), remembered on this device
 const SETTINGS_KEY = 'getaway.settings.v1';
-const settings = { side: 'left', invert: false, accel: 1, speed: 1, steer: 1 };
+const settings = { side: 'left', invert: false, accel: 1, speed: 1, steer: 1, assist: DRIVE_SLIDERS.assist.def, response: DRIVE_SLIDERS.response.def };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('getaway.stick-side.v1') === 'right' ? '{"side":"right"}' : '{}'), JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { /* defaults */ }
 function applySettings() {
   for (const key of Object.keys(DRIVE_SLIDERS)) {
@@ -505,11 +506,14 @@ function act() {
   const s = dropSpikes(state.me);
   if (s) { s.mesh = spikeMesh(s); state.spikes.push(s); flash('SPIKE STRIP DOWN'); }
 }
+let wheel = 0;
 function playerInput(c) {
   const k = (...codes) => codes.some((x) => keys.has(x));
   // the chase camera looks down +z, so the screen's right is the sim's -x: a right input is a negative sim steer
   const screen = Math.max(-1, Math.min(1, (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0) + touch.steer));
-  const steer = Math.max(-1, Math.min(1, -screen * settings.steer * (settings.invert ? -1 : 1)));
+  const want = Math.max(-1, Math.min(1, -screen * settings.steer * (settings.invert ? -1 : 1)));
+  wheel = smoothSteer(wheel, want, STEP, settings.response);
+  const steer = roadAssist(c.heading, wheel, forwardSpeed(c), settings.assist);
   c.input = {
     throttle: k('KeyW', 'ArrowUp') || touch.gas ? 1 : touch.throttle,
     brake: k('KeyS', 'ArrowDown') || touch.brake ? 1 : touch.pedalBrake, // held back: brakes, then reverses once stopped
