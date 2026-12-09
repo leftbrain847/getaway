@@ -393,7 +393,7 @@ function roadSpot(i, j) { return { x: city.roads[i], z: city.roads[j] }; }
 function newGame(player) {
   wheel = 0;
   paused = false; $('paused').hidden = true;
-  Object.assign(touch, { brake: false, nitro: false, drift: false, steer: 0, throttle: 0, pedalBrake: 0 });
+  Object.assign(touch, { gas: false, brake: false, nitro: false, drift: false, steer: 0, throttle: 0, pedalBrake: 0 });
   if (state) for (const c of [state.racer, ...state.cops]) scene.remove(c.mesh.group);
   if (state) for (const s of state.spikes) scene.remove(s.mesh);
   if (state) for (const c of state.traffic) scene.remove(c.mesh.group);
@@ -453,7 +453,7 @@ function bindPad(el) {
 bindStick($('stick')); bindPad($('pad'));
 // settings (the gear): stick side (left by default) and inverted steering (off), remembered on this device
 const SETTINGS_KEY = 'getaway.settings.v1';
-const settings = { side: 'left', invert: false, autoGas: false, accel: 1, speed: 1, steer: 1, assist: DRIVE_SLIDERS.assist.def, response: DRIVE_SLIDERS.response.def };
+const settings = { side: 'left', invert: false, autoGas: false, stickGas: false, accel: 1, speed: 1, steer: 1, assist: DRIVE_SLIDERS.assist.def, response: DRIVE_SLIDERS.response.def };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('getaway.stick-side.v1') === 'right' ? '{"side":"right"}' : '{}'), JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { /* defaults */ }
 function applySettings() {
   for (const key of Object.keys(DRIVE_SLIDERS)) {
@@ -466,11 +466,13 @@ function applySettings() {
   $('setInvert').textContent = settings.invert ? 'On' : 'Off';
   $('setInvert').classList.toggle('onBtn', settings.invert);
   settings.autoGas = settings.autoGas === true; $('setAuto').textContent = settings.autoGas ? 'On' : 'Off'; $('setAuto').classList.toggle('onBtn', settings.autoGas);
+  settings.stickGas = settings.stickGas === true; $('setStickGas').textContent = settings.stickGas ? 'On' : 'Off'; $('setStickGas').classList.toggle('onBtn', settings.stickGas);
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* no storage: still works this visit */ }
 }
 $('setSide').onclick = () => { settings.side = settings.side === 'left' ? 'right' : 'left'; applySettings(); };
 $('setInvert').onclick = () => { settings.invert = !settings.invert; applySettings(); };
 $('setAuto').onclick = () => { settings.autoGas = !settings.autoGas; applySettings(); };
+$('setStickGas').onclick = () => { settings.stickGas = !settings.stickGas; applySettings(); };
 // sliders: acceleration, top speed, steering sensitivity (built from DRIVE_SLIDERS)
 for (const [key, d] of Object.entries(DRIVE_SLIDERS)) {
   const row = document.createElement('div'); row.className = 'setRow slideRow';
@@ -517,7 +519,8 @@ function playerInput(c) {
   wheel = smoothSteer(wheel, want, STEP, settings.response);
   const steer = roadAssist(c.heading, wheel, forwardSpeed(c), settings.assist);
   c.input = {
-    throttle: k('KeyW', 'ArrowUp') || touch.gas || (settings.autoGas && !touch.brake && !touch.pedalBrake) ? 1 : touch.throttle,
+    // gas is the d-pad's middle (or auto gas); pushing the stick up adds gas only with Stick gas on. Pulling back always brakes, then reverses
+    throttle: k('KeyW', 'ArrowUp') || touch.gas || (settings.autoGas && !touch.brake && !touch.pedalBrake && !k('KeyS', 'ArrowDown')) ? 1 : settings.stickGas ? touch.throttle : 0,
     brake: k('KeyS', 'ArrowDown') || touch.brake ? 1 : touch.pedalBrake, // held back: brakes, then reverses once stopped
     steer, handbrake: k('Space') || touch.drift, nitro: k('ShiftLeft', 'ShiftRight') || touch.nitro,
   };
