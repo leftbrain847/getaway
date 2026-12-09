@@ -169,7 +169,7 @@ function buildCity() {
       uv.setXY(i, uv.getX(i) * su / 12, uv.getY(i) * sv / 24);
     }
     const mesh = new THREE.Mesh(geo, mats[Math.floor(b.hue * mats.length)]);
-    mesh.position.set(cx, b.h / 2, cz); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
+    mesh.position.set(cx, b.h / 2, cz); mesh.rotation.y = b.yaw || 0; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
     // neon signs on the street faces, and a rooftop beacon on tall ones
     if (r() < 0.55) {
       const sw = 3 + r() * 6, sh = 0.6 + r() * 1.6;

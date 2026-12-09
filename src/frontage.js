@@ -6,6 +6,7 @@ import { buildBuilding } from '../vendor/3d_engine/buildings.js';
 
 export const FRONTAGE = {
   depth: 12, // m from the street face back into the block
+  gapChance: 0.35, // share of block sides that leave one shop out
   pad: 1.5, // m: the block's walls sit this far in from its edge (the sim's collision boxes)
   widths: [15.25, 15.25, 15.25, 15.25], // along a long side (block - 2 pads, less 1 m of gaps)
   shortWidths: [18, 18], // along a short side, between the corner buildings
@@ -100,14 +101,12 @@ export function buildFrontage(blocks, rng) {
     const W = b.maxX - b.minX, L = b.maxZ - b.minZ;
     // long sides face +z (north street) and -z (south street); short sides fit between them
     const row = (len, widths) => { const used = widths.reduce((a, c) => a + c, 0), gap = (len - used) / (widths.length + 1); let s = gap; return widths.map((w) => { const c = s + w / 2; s += w + gap; return c; }); };
-    row(W, FRONTAGE.widths).forEach((c, i) => {
-      place(FRONTAGE.widths[i], b.minX + c, b.maxZ - D / 2, 0);
-      place(FRONTAGE.widths[i], b.maxX - c, b.minZ + D / 2, Math.PI);
-    });
-    row(L - 2 * D, FRONTAGE.shortWidths).forEach((c, i) => {
-      place(FRONTAGE.shortWidths[i], b.maxX - D / 2, b.minZ + D + c, Math.PI / 2);
-      place(FRONTAGE.shortWidths[i], b.minX + D / 2, b.maxZ - D - c, -Math.PI / 2);
-    });
+    // as many shops as fit the side, and now and then one left out (an alley or a lot), so no two blocks read alike
+    const fit = (len, w) => { const n = Math.floor(len / w); const ws = Array(n).fill(w); if (n > 1 && rng() < FRONTAGE.gapChance) ws.splice(Math.floor(rng() * n), 1); return ws; };
+    for (const [len, w, at] of [
+      [W, FRONTAGE.widths[0], (c, k) => k ? [b.maxX - c, b.minZ + D / 2, Math.PI] : [b.minX + c, b.maxZ - D / 2, 0]],
+      [L - 2 * D, FRONTAGE.shortWidths[0], (c, k) => k ? [b.minX + D / 2, b.maxZ - D - c, -Math.PI / 2] : [b.maxX - D / 2, b.minZ + D + c, Math.PI / 2]],
+    ]) for (const k of [0, 1]) { const ws = fit(len, w); row(len, ws).forEach((c) => { const [x, z, hd] = at(c, k); place(w, x, z, hd); }); }
   }
   const far2 = FRONTAGE.drawDistance ** 2;
   return {

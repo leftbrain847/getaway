@@ -136,3 +136,17 @@ test('driver sliders: a higher top speed and acceleration really change the car'
   assert.ok(a2 > a1 * 1.3, 'faster off the line');
   assert.ok(top2 > top1 * 1.2, 'higher top speed');
 });
+
+test('the grid is not perfect: uneven blocks, but every street stays clear and wide enough', () => {
+  const city = makeCity();
+  const gaps = city.roads.slice(1).map((r, i) => r - city.roads[i]);
+  assert.ok(Math.max(...gaps) - Math.min(...gaps) > 8, 'blocks differ in length');
+  for (let seed = 1; seed <= 60; seed++) { const c = makeCity({ ...CFG, city: { ...CFG.city, seed } }); for (const b of c.solid) {
+    assert.ok(b.maxX - b.minX > 30 && b.maxZ - b.minZ > 30, 'every block holds a building');
+    for (const r of c.roads) {
+      const half = CFG.city.road / 2;
+      assert.ok(b.maxX <= r - half || b.minX >= r + half, 'no building on an x street');
+      assert.ok(b.maxZ <= r - half || b.minZ >= r + half, 'no building on a z street');
+    }
+  } }
+});
