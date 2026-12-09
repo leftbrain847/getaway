@@ -7,7 +7,7 @@ A rain-soaked night city in the browser. Run as the racer and lose the cops, or 
 npm install
 npm run build        # writes dist/Getaway.html; open it in a browser
 ```
-Keys: W/↑ gas · S/↓ brake · A D steer · Space drift · Shift nitro · E spike strip (cop) · Esc pause. Phones get touch buttons (gas is held).
+Keys: W/↑ gas · S/↓ brake · A D steer · Space drift · Shift nitro · E spike strip (cop) · Esc pause. Phones: gas is automatic, the right stick steers, the d-pad does ▲ NOS · ▼ brake · ◀ drift · ▶ spike strip; ⛶ goes full screen and locks landscape where the browser allows.
 
 ## Test
 ```
